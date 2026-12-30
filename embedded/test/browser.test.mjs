@@ -260,3 +260,71 @@ test('The Island drives the native CEC service and learned IR fallback over loca
     await closed;
   }
 });
+
+test('phone connects locally, discovers sources, assigns a path and stops on a lost Wi-Fi send', async t => {
+  const {createServer} = await import('node:http');
+  const {gzipSync} = await import('node:zlib');
+  const html = gzipSync((await standalone()).replace('<head>', '<head><meta name="conch-board" content="7">'));
+  const page = await start(t);
+  const child = spawn(firmware(t), ['--serial'], {stdio: ['pipe', 'pipe', 'inherit']});
+  const closed = once(child, 'close');
+  const replies = createInterface({input: child.stdout, crlfDelay: Infinity});
+  const key = 'ab'.repeat(16);
+  const commands = [];
+  const server = createServer(async (req, res) => {
+    if (req.url === '/') return res.writeHead(200, {'Content-Type':'text/html', 'Content-Encoding':'gzip'}).end(html);
+    if (req.method !== 'POST' || req.headers['x-conch'] !== '7' ||
+        req.headers.origin !== 'http://' + req.headers.host) return res.writeHead(403).end();
+    if (req.url === '/pair') return res.end(key);
+    if (req.url !== '/command' || req.headers['x-session'] !== key) return res.writeHead(403).end();
+    let packet = '';
+    for await (const data of req) packet += data;
+    commands.push(packet.slice(12));
+    assert.equal(packet.slice(3,11),commands.length.toString(16).padStart(8,'0'));
+    const response = once(replies,'line');
+    child.stdin.write(packet + '\n');
+    const [line] = await response;
+    if (packet.includes('CEC RUN bar.volumeUp')) return res.destroy();
+    res.end(line);
+  }).listen(0, '127.0.0.1');
+  try {
+    await once(server,'listening');
+    await page.setViewportSize({width: 375,height: 812});
+    await page.goto('http://127.0.0.1:' + server.address().port + '/');
+    await page.click('#ir-open');
+    assert.deepEqual(commands, []);
+    await page.click('#wifi-connect');
+    for (const slot of ['bar.powerOn','tv.audioBar','bar.volumeUp']) {
+      await page.selectOption('#ir-device',slot.split('.')[0]);
+      await page.selectOption('#ir-slot',slot);
+      await page.click('#ir-learn');
+      await page.click('#ir-confirm');
+      await page.locator('#ir-status').filter({hasText:'67 pulses'}).waitFor();
+    }
+    await page.click('#cec-tab');
+    await page.click('#cec-open');
+    await page.click('#cec-scan');
+    await page.locator('#ir-status').filter({hasText:'Found 3'}).waitFor();
+    assert.deepEqual(commands.slice(-5),[0,5,4,8,11].map(n => 'CEC PROBE ' + n));
+    assert.ok(!commands.some(c => c.includes('RUN') || c.includes('SEND')));
+    await page.click('#cec-close');
+    await page.selectOption('#found-xbox','4');
+    assert.equal(await page.inputValue('#cec-xbox-path'),'1200');
+    await page.click('#cec-open');
+    await page.click('#cec-live');
+    await page.click('[data-cmd=xbox]');
+    await page.locator('#latest').filter({hasText:'fallback for 2 of 5'}).waitFor({timeout: 15000});
+    await page.click('[data-cmd=volumeUp]');
+    await page.locator('#latest').filter({hasText:'Wi-Fi session lost'}).waitFor();
+    assert.equal(await page.isVisible('#ir-banner'), false);
+    assert.deepEqual(commands.filter(c => c.includes('RUN') || c.includes('SEND')), [
+      'CEC RUN xbox.powerOn xbox ONLY', 'CEC RUN tv.powerOn xbox ONLY',
+      'CEC RUN tv.hdmi1 xbox ONLY', 'CEC RUN bar.powerOn xbox AUTO',
+      'CEC RUN tv.audioBar xbox AUTO', 'CEC RUN bar.volumeUp xbox AUTO',
+    ]);
+  } finally {
+    server.close();
+    child.kill();
+    await closed;
+  }
+});

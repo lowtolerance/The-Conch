@@ -1,5 +1,7 @@
 # The Conch on TAF Embedded
 
+[C7 phone setup](WIFI.md) covers the private network hosted by the S3 and automatic HDMI device discovery. Run the HTML build before compiling the firmware.
+
 The Island starts in local simulation mode. Use an existing phone or computer. The default room contains a TV, soundbar, Xbox on HDMI 1 and streamer on HDMI 2. Simulation needs no hardware. [C5 infrared setup](INFRARED.md) adds real signal capture and replay over USB. [C6 HDMI-CEC](HDMI-CEC.md) adds a wired CEC controller with learned IR fallback. All modes work without accounts, telemetry or cloud services.
 
 ## Try it
@@ -51,6 +53,7 @@ Use a terminal at least 40 columns by 15 rows. Up/down moves focus. The first th
 | C4 · The Island | `public/`, `panel/` | Responsive browser editor and TAF Embedded panel. Both consume the same room schema and command semantics. |
 | C5 · Infrared | `src/infrared.mjs`, `esp32s3/` | ESP-IDF firmware for raw RMT learning, nonvolatile slots, playback, native TAF control and an optional Web Serial bridge. |
 | C6 · HDMI-CEC | `src/cec.mjs`, `esp32s3/main/cec_*` | ESP32-S3 open-drain bus driver, message handling, device power reports, native panel and per-step IR fallback. |
+| C7 · Wi-Fi | `esp32s3/main/local_wifi.c`, `src/infrared.mjs` | Private access point, board-hosted phone UI, sequenced local requests and CEC physical address discovery. |
 
 Power has a per-device confidence level. The simulator models CEC as confirmed, infrared as estimated and missing observations as unknown. Live IR uses learned signals exclusively. Live CEC + IR estimates the effects of sends and uses matching on/off reports to confirm power. The board decides whether a fallback is safe. Check the Activity log after a partial sequence. Hardware control stays on the USB host.
 

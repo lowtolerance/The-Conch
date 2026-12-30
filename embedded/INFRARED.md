@@ -1,5 +1,7 @@
 # C5 · ESP32-S3 infrared
 
+For current Wi-Fi and USB firmware see [C7 setup](WIFI.md).
+
 C6 keeps the C5 IR hardware and signal slots. Use the [C6 firmware and setup](HDMI-CEC.md) for HDMI-CEC. In the current Island app, open **Hardware → Connect via USB** and select **Infrared** if tabs appear.
 
 The Conch records a demodulated IR frame under a device and action, saves it in flash and replays it on request. The board uses TAF Embedded for a 40×15 serial menu. You can run this menu with a serial terminal alone. The Island adds browser controls and multi-device plans. No Wi-Fi provisioning, external server, account or network connection is needed at runtime.

@@ -10,6 +10,8 @@ const detail = $('#detail');
 const store = 'the-conch.room.v1';
 const events = [];
 const ir = new IRController();
+const onboard = !!document.querySelector('meta[name="conch-board"][content="7"]');
+let detected = [];
 // USB permission and real transmission mode are never restored from storage.
 let live = false, pending = false;
 let hardwareTab = 'ir', queryDevice = 'tv';
@@ -349,7 +351,7 @@ function setLive(value) {
   $('#ir-banner').hidden = !value;
   $('#ir-banner span').textContent = value ? modeLabel(value) + ' · Remote controls real devices' : '';
   $('#remote-mode').textContent = value ? 'LIVE' : 'SIM';
-  $('.local').textContent = value ? modeLabel(value) : ir.connected ? 'USB · Simulation' : 'Local simulation';
+  $('.local').textContent = value ? modeLabel(value) : ir.connected ? ir.transport + ' · Simulation' : 'Local simulation';
   $('#ir-open').classList.toggle('connected', ir.connected);
   if (changed) render();
 }
@@ -417,6 +419,23 @@ function cecSetup() {
     address.setAttribute('aria-label', label + ' logical address');
     grid.append(field(label + ' path', path), field('Logical', address));
   }
+  const choices = [];
+  for (const id of ['xbox', 'stream']) {
+    const sources = detected.filter(d => d.type === 4 && [4, 8, 11].includes(d.address));
+    if (!sources.length) break;
+    const options = Object.fromEntries(sources.map(d => [d.address, d.path + ' · address ' + d.address]));
+    const pick = select({'': 'Choose a discovered source', ...options}, '');
+    pick.id = 'found-' + id;
+    pick.onchange = () => {
+      const device = sources.find(d => d.address === Number(pick.value));
+      if (!device) return;
+      topology[id + 'Address'] = device.address;
+      topology[id + 'Path'] = device.path;
+      $('#cec-' + id + '-path').value = device.path;
+      $('#cec-' + id + '-address').value = String(device.address);
+    };
+    choices.push(field('Assign to ' + name(id), pick));
+  }
   const start = panelButton('cec-open', 'Open CEC session', () => perform('Checking CEC address 14…', async () => {
     await ir.openCEC({...topology});
     try { localStorage.setItem(cecStore, JSON.stringify(topology)); }
@@ -425,7 +444,7 @@ function cecSetup() {
   }), 'primary');
   return [
     el('p', 'Use the physical path of each HDMI port. For example, HDMI 1 is 1000. Confirm the logical addresses of both playback devices.', 'help'),
-    grid, el('p', 'Opening a session joins the HDMI bus and saves the addresses in this browser. TV uses 0 and the sound system uses 5.', 'help'),
+    ...choices, grid, el('p', 'Opening a session joins the HDMI bus and saves the addresses in this browser. TV uses 0 and the sound system uses 5.', 'help'),
     start,
   ];
 }
@@ -452,7 +471,7 @@ function cecControls() {
   if (!ir.cecActive) return cecSetup();
   const end = panelButton('cec-close', 'End CEC', () => perform('Leaving the HDMI bus…', async () => {
     await ir.closeCEC();
-    return 'CEC session ended. USB stays connected.';
+    return 'CEC session ended. Hardware stays connected.';
   }), 'danger');
   const device = select(Object.fromEntries(room.devices.map(d => [d.id, d.name])), queryDevice);
   device.id = 'cec-query-device';
@@ -460,13 +479,21 @@ function cecControls() {
   const query = panelButton('cec-query', 'Check power', () => perform('Waiting for a power report…', checkPower));
   const check = el('div', '', 'cec-check');
   check.append(field('Device', device), query);
+  const scan = panelButton('cec-scan', 'Discover devices', () => perform('Checking TV, audio and playback addresses…', async () => {
+    detected = [];
+    detected = await ir.discover();
+    return detected.length ? 'Found ' + detected.length + ' devices. End CEC to assign discovered sources.' :
+      'No replies. Check the interface and CEC settings.';
+  }));
+  const found = detected.map(d => el('p', (d.address === 0 ? 'TV' : d.address === 5 ? 'Sound system' : 'Playback') +
+    ' · address ' + d.address + ' · ' + (d.path ?? 'path unknown'), 'help'));
   const enable = panelButton('cec-live', 'Enable live CEC + IR', () => {
     if (pending || !ir.connected || !ir.cecActive) return;
     setLive('cec');
     dialog.close();
   }, 'primary');
   return [
-    actions(el('strong', 'Conch · ' + topology.ownPath + ' · 14'), end), check,
+    actions(el('strong', 'Conch · ' + topology.ownPath + ' · 14'), end), scan, ...found, check,
     ...(topology.xboxPath === '1000' && topology.streamPath === '2000' ? [] : [
       el('p', 'Check learned TV inputs. The HDMI 1 slot must select ' + name('xbox') +
         ' and HDMI 2 must select ' + name('stream') + ', even when the CEC paths differ.', 'help'),
@@ -485,9 +512,19 @@ function hardware(message = '', failed = false) {
   status.setAttribute('role', 'status');
   const help = text => el('p', text, 'help');
   if (!ir.connected) {
+    detected = [];
+    if (onboard) {
+      hardwareTab = 'ir';
+      const join = panelButton('wifi-connect', 'Connect via Wi-Fi', () => perform('Connecting…', async () => {
+        await ir.connectWifi();
+        return 'Wi-Fi connected. Live control is off.';
+      }), 'primary');
+      open('Hardware', status, help('Use this phone as the controller on the private Conch network. Connecting replaces any previous session. Open HDMI-CEC to discover devices.'), actions(join));
+      return;
+    }
     const connect = panelButton('ir-connect', 'Connect via USB', () => perform('Connecting…', async () => {
       await ir.connect();
-      return ir.cecSupported ? 'Connected. Live control is off.' : 'IR only. Install C6 firmware for HDMI-CEC.';
+      return ir.cecSupported ? 'Connected. Live control is off.' : 'IR only. Install C7 firmware for HDMI-CEC.';
     }), 'primary');
     connect.disabled = !ir.supported;
     hardwareTab = 'ir';
@@ -495,18 +532,18 @@ function hardware(message = '', failed = false) {
       help('Connect the Conch ESP32-S3 to learn infrared signals and configure HDMI-CEC. Live control starts off.'),
       ir.supported ? help('Choose the Conch USB serial port. You can test a signal or check device power before using the remote.') :
         help('Web Serial is unavailable here. Open The Island on localhost in a desktop browser with Web Serial. Simulation still works.'),
-      actions(connect));
+      help('For phone control, join the Conch Wi-Fi network and open http://192.168.4.1/ in your browser.'), actions(connect));
     return;
   }
 
   const slot = IR_SLOTS.find(s => s.key === irSlot);
   const target = name(slot.device) + ' · ' + slot.label;
   const learned = ir.slots.has(irSlot);
-  const state = el('span', 'USB connected · ' + ir.slots.size + ' of ' + IR_SLOTS.length + ' learned');
+  const state = el('span', ir.transport + ' connected · ' + ir.slots.size + ' of ' + IR_SLOTS.length + ' learned');
   state.id = 'ir-state';
   const disconnect = panelButton('ir-disconnect', 'Disconnect', () => perform('Disconnecting…', async () => {
     await ir.disconnect();
-    return 'USB disconnected.';
+    return 'Hardware disconnected.';
   }), 'danger');
   const sections = [status, actions(state, disconnect)];
   if (ir.cecSupported) {
@@ -591,7 +628,7 @@ $('#ir-open').onclick = () => hardware(live ? 'Live control stopped.' : '');
 $('#ir-stop').onclick = () => setLive(false);
 ir.onDisconnect = () => {
   setLive(false);
-  const message = 'USB connection lost. Simulation is active.';
+  const message = 'Hardware connection lost. Simulation is active.';
   if (dialog.open && $('#ir-status') && !pending) hardware(message, true);
   else toast(message);
 };

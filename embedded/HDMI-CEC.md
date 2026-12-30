@@ -1,5 +1,7 @@
 # C6 · Local HDMI-CEC with infrared fallback
 
+For the current firmware use [C7 setup](WIFI.md). Build the board page with `node build.mjs` from embedded before compiling from source.
+
 The Conch can control the TV, sound system and two playback devices from a spare ESP32-S3. The board handles CEC timing, replies and IR playback. Use The Island over local USB, or use the TAF terminal panel with no browser. No account, Internet or Wi-Fi setup is involved. The browser starts in simulation every time.
 
 **Experimental hardware support.** The automated tests use synthetic CEC waveforms and simulated appliances. The firmware has not been qualified on a physical HDMI bus. Verify one command at a time before trying activities. C6 provides control only. It does not transport video, negotiate ARC/eARC, read EDID or discover the room automatically.

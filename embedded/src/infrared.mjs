@@ -44,6 +44,74 @@ export class IRController {
     this.#serial = serial;
     this.#delay = delay;
   }
+  get transport() { return this.#link?.wifi ? 'Wi-Fi' : 'USB'; }
+
+  connectWifi() {
+    return this.#exclusive(async () => {
+      if (this.connected) return;
+      const link = this.#link = {wifi: true};
+      try {
+        this.#sequence = 0;
+        link.key = await this.#post(link, '');
+        if (!/^[a-f0-9]{32}$/.test(link.key) ||
+            await this.#request('HELLO') !== 'CONCH_IR_1' || await this.#request('CAPS') !== 'CEC1')
+          throw Error('Expected a Conch C7 board.');
+        link.cec = true;
+        await this.#refresh();
+        link.ready = true;
+      } catch (e) {
+        await this.#close(link);
+        throw e;
+      }
+    });
+  }
+
+  async #post(link, body) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), body.includes(' LEARN ') ? 12000 : 5500);
+    try {
+      const headers = {'X-Conch': '7'};
+      if (link.key) headers['X-Session'] = link.key;
+      const result = await fetch(body ? '/command' : '/pair', {
+        method: 'POST', headers, body, cache: 'no-store', mode: 'same-origin',
+        credentials: 'omit', redirect: 'error', signal: controller.signal,
+      });
+      if (!result.ok) throw Error('Session lost');
+      return await result.text();
+    } catch {
+      await this.#close(link, true);
+      throw Error('Wi-Fi session lost. Check devices before reconnecting.');
+    } finally { clearTimeout(timer); }
+  }
+
+  async #exchange(link, prefix, body) {
+    const reply = await this.#post(link, prefix + body);
+    if (reply.startsWith(prefix) && !/[\r\n]/.test(reply)) {
+      const answer = reply.slice(prefix.length);
+      if (answer === 'OK') return '';
+      if (answer.startsWith('OK ')) return answer.slice(3);
+      if (answer.startsWith('ERR ')) throw Error(errors.get(answer.slice(4)) ?? 'Board rejected request.');
+    }
+    await this.#close(link, true);
+    throw Error('Unexpected Wi-Fi reply. Check physical devices.');
+  }
+
+  discover() {
+    return this.#exclusive(async () => {
+      if (!this.cecActive) throw failure('INACTIVE');
+      const devices = [];
+      for (const address of [0, 5, 4, 8, 11]) {
+        const reply = await this.#cecRequest('CEC PROBE ' + address);
+        if (reply === 'NACK') continue;
+        if (reply === 'INVALID') throw Error('Discovery requires C7 firmware.');
+        const match = /^FOUND ([A-F0-9]{4}) ([0-7])$/.exec(reply);
+        if (!match && reply !== 'PRESENT') throw failure(reply);
+        devices.push({address, path: match?.[1], type: match && Number(match[2])});
+      }
+      return devices;
+    });
+  }
+
   get supported() { return !!this.#serial?.requestPort; }
   get cecSupported() { return !!this.#link?.cec; }
   get cecActive() { return !!this.#link?.active; }
@@ -72,7 +140,7 @@ export class IRController {
         port.addEventListener('disconnect', link.lost);
         void this.#listen(link);
         const id = await this.#request('HELLO');
-        if (id !== 'CONCH_IR_1') throw Error('Expected Conch C5 or C6 firmware on this port.');
+        if (id !== 'CONCH_IR_1') throw Error('Expected Conch C5, C6 or C7 firmware on this port.');
         // Original C5 firmware rejects CAPS. Keep its IR interface usable.
         try { link.cec = (await this.#request('CAPS')) === 'CEC1'; }
         catch (error) { if (error.code !== 'COMMAND') throw error; }
@@ -101,6 +169,7 @@ export class IRController {
     this.stop();
     link.pending?.fail(Error('Board disconnected. Check physical device states.'));
     if (lost && link.ready) this.onDisconnect?.();
+    if (link.wifi) return;
     if (link.lost) link.port.removeEventListener('disconnect', link.lost);
     // A removed USB device may already have closed either stream.
     await Promise.allSettled([link.reader?.cancel(), link.writer?.abort()]);
@@ -141,6 +210,7 @@ export class IRController {
     if (!link || link.pending) throw Error('Board unavailable.');
     this.#sequence = (this.#sequence + 1) >>> 0;
     const prefix = 'C5 ' + this.#sequence.toString(16).padStart(8, '0') + ' ';
+    if (link.wifi) return this.#exchange(link, prefix, body);
     const packet = new TextEncoder().encode(prefix + body + '\n');
     const hello = body === 'HELLO';
     return new Promise((resolve, reject) => {

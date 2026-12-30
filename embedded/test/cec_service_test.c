@@ -231,5 +231,20 @@ int main(void) {
     controls();
     errors();
     feedback();
+    IS(cec_probe(4), "INACTIVE");
+    reset();
+    results[0] = results[1] = CEC_TX_NACK;
+    IS(OPEN(), "READY");
+    reset();
+    IS(cec_probe(14), "INVALID");
+    RX(1, 0x8f, 0x84, 0x20, 0x00, 4);
+    RX(1, 0x4f, 0x84, 0x10, 0x20, 4);
+    RX(1, 0x4f, 0x84, 0x21, 0x00, 4);
+    IS(cec_probe(4), "FOUND 2100 4");
+    TX(0, 0xe4, 0x83);
+    IS(cec_probe(5), "PRESENT");
+    results[2] = results[3] = CEC_TX_NACK;
+    IS(cec_probe(11), "NACK");
+    assert(sends == 4);
     return 0;
 }

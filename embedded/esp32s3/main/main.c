@@ -16,7 +16,7 @@ uint32_t cec_now_ms(void) {
 
 void app_main(void) {
     // The DevKitC-1 USB-to-UART bridge shares the default UART0 console.
-    // RMT, NVS and TAF are all owned by this task. The HTTP task uses the same lock.
+    // UART and HTTP serialize access to RMT, NVS and TAF.
     if (!ir_store_init() || !ir_rmt_init() ||
         uart_driver_install(UART_NUM_0, 2048, 0, 0, NULL, 0) != ESP_OK) {
         ESP_LOGE("Conch", "IR startup failed. Check flash layout, pins and UART.");

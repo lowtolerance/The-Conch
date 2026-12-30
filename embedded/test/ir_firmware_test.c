@@ -1,6 +1,7 @@
 // Hardware boundary doubles. Keep the production record, TAF panel, console,
 // service and RMT symbol conversion in the command path on both host OSes.
 #include "ir_console.h"
+#include "local_wifi.h"
 #include "cec_wire.h"
 #include "cec_service.h"
 #include "cec_control.h"
@@ -40,6 +41,10 @@ cec_tx_status cec_wire_send(const uint8_t *data, size_t len) {
     ++bus_writes;
     if (data[0] == 0xee || data[0] == 0xe5 || data[0] == 0xe8) return CEC_TX_NACK;
     assert(address == 14);
+    if (len == 2 && data[1] == 0x83 && (data[0] == 0xe0 || data[0] == 0xe4)) {
+        bool tv = data[0] == 0xe0;
+        report = (cec_message){.len = 5, .data = {tv ? 0x0f : 0x4f, 0x84, tv ? 0 : 0x12, 0, tv ? 0 : 4}};
+    }
     if (len == 2 && data[1] == 0x8f)
         report = (cec_message){.len = 3, .data = {((data[0] & 15) << 4) | address, 0x90, 0}};
     if (len == 3 && data[1] == 0x44 && data[2] == 0x43) return CEC_TX_UNKNOWN;
@@ -245,6 +250,15 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
+    uint32_t seq=1;
+    char request[]="C5 00000001 HELLO";
+    assert(!wifi_frame("MENU",4,&seq));
+    assert(!wifi_frame("C5 00000001 X\n",14,&seq));
+    assert(!wifi_frame("C5 00000002 HELLO",17,&seq));
+    assert(wifi_frame(request,strlen(request),&seq));
+    assert(!wifi_frame(request,strlen(request),&seq));
+    assert(!strcmp(ir_network_request(request),"C5 00000001 OK CONCH_IR_1"));
+    assert(!*ir_network_request("WIFI ON"));
     conversion();
     commands();
     mixed_routes();

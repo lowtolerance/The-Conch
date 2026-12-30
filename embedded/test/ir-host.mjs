@@ -12,7 +12,7 @@ export function firmware(t, variant = 'controller') {
   const native = fileURLToPath(new URL('../../../TAF/embedded/esp32s3/main/', import.meta.url));
   const main = fileURLToPath(new URL('../esp32s3/main/', import.meta.url));
   const [file, sources] = {
-    controller: ['ir_firmware_test', ['ir_panel', 'ir_console', 'ir_signal', 'ir_service', 'cec_control', 'cec_service']],
+    controller: ['ir_firmware_test', ['ir_panel', 'ir_console', 'ir_signal', 'ir_service', 'cec_control', 'cec_service', 'wifi_frame']],
     menu: ['ir_panel_test', ['ir_panel']],
     wire: ['cec_wire_test', ['cec_phy']],
     service: ['cec_service_test', ['cec_service']],
