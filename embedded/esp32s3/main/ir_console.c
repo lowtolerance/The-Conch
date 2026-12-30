@@ -1,4 +1,5 @@
 #include "ir_console.h"
+#include "local_wifi.h"
 #include "cec_control.h"
 #include "cec_service.h"
 #include "ir_service.h"
@@ -98,6 +99,13 @@ static const char *command(char *line) {
     return response;
 }
 
+// No mixing partial serial lines and network input. Only framed commands.
+const char *ir_network_request(char *line) {
+    if (strncmp(line,"C5 ",3)) return "";
+    const char *result=command(line);
+    return result ? result : "";
+}
+
 const char *ir_console_feed(uint8_t byte) {
     static char line[80];
     static size_t n;
@@ -113,5 +121,9 @@ const char *ir_console_feed(uint8_t byte) {
         invalid = false;
         return menu ? screen("?", 0) : NULL;
     }
+#ifdef ESP_PLATFORM
+    if (!strncmp(line,"WIFI",4)) return wifi_setup(line);
+    if (*line) wifi_unpair();
+#endif
     return *line ? command(line) : NULL;
 }

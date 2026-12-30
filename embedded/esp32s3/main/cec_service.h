@@ -15,3 +15,5 @@ const char *cec_power(const char *device);
 // Only NACK and UNSUPPORTED from cec_send permit fallback. ACK reports
 // link delivery, BROADCAST only reports transmission. Neither proves state.
 const char *cec_send(const char *key, const char *source);
+// Read-only Give Physical Address probe for room roles.
+const char *cec_probe(uint8_t la);

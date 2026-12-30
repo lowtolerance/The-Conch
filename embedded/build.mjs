@@ -1,3 +1,4 @@
+import {gzipSync} from "node:zlib";
 import {readFile, writeFile, mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
@@ -39,5 +40,6 @@ if (import.meta.main) {
   const html = await standalone();
   await writePanel(dir, room);
   await writeFile(join(dir, 'The-Island.html'), html);
+  await writeFile(join(dir, 'island.html.gz'), gzipSync(html.replace('<head>', '<head><meta name="conch-board" content="7">')));
   console.log('Built The Island in', dir);
 }

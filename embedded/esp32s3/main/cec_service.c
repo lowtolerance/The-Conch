@@ -283,3 +283,30 @@ const char *cec_send(const char *key, const char *source) {
     if (result != CEC_TX_OK) return "UNCERTAIN";
     return response(la, msg[1], ambiguous);
 }
+
+#include <stdio.h>
+const char *cec_probe(uint8_t la) {
+    static char answer[24];
+    if (!active) return "INACTIVE";
+    if (la != TV && la != AUDIO && !playback_address(la)) return "INVALID";
+    if (!drain()) return "BUSY";
+    const uint8_t query[] = {header(la), GIVE_PATH};
+    cec_tx_status result = send_frame(query, sizeof query);
+    if (result != CEC_TX_OK) return tx_error(result);
+    const uint32_t start = cec_now_ms();
+    cec_message m;
+    while (active) {
+        uint32_t elapsed = cec_now_ms() - start;
+        if (elapsed >= 1150 || !cec_wire_receive(&m, 1150 - elapsed)) break;
+        const uint8_t *d = m.data;
+        if (m.len == 5 && d[0] == ((la << 4) | ALL) && d[1] == REPORT_PATH) {
+            uint16_t value = ((uint16_t)d[2] << 8) | d[3];
+            if ((la == TV ? value == 0 : valid_path(value)) && d[4] <= 7) {
+                snprintf(answer, sizeof answer, "FOUND %04X %u", (unsigned)value, (unsigned)d[4]);
+                return answer;
+            }
+        }
+        follow(&m);
+    }
+    return active ? "PRESENT" : "INACTIVE";
+}

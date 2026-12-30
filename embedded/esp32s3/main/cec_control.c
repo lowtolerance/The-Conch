@@ -80,6 +80,10 @@ static const char *execute(char *args) {
             return "INVALID";
         return cec_open(own, address(part[2]), xbox, address(part[4]), stream);
     }
+    if (n == 2 && !strcmp(part[0], "PROBE")) {
+        uint8_t la = !strcmp(part[1],"0") ? 0 : !strcmp(part[1],"5") ? 5 : address(part[1]);
+        return cec_probe(la);
+    }
     if (n == 2 && !strcmp(part[0], "POWER")) return cec_power(part[1]);
     if (n == 4 && !strcmp(part[0], "RUN")) {
         size_t slot = 0;
@@ -119,7 +123,7 @@ const uint8_t *cec_panel_line(char *line, int start) {
     } else if (!strcmp(line, "S") || !strcmp(line, "A")) {
         if (cec_active()) pending = *line == 'A' ? "AUTO" : "ONLY";
         else status = "INACTIVE";
-    } else if (!strncmp(line, "OPEN ", 5) || !strncmp(line, "POWER ", 6) || !strcmp(line, "CLOSE")) {
+    } else if (!strncmp(line, "PROBE ", 6) || !strncmp(line, "OPEN ", 5) || !strncmp(line, "POWER ", 6) || !strcmp(line, "CLOSE")) {
         status = cec_command(line);
     } else {
         status = "Unknown command or signal";

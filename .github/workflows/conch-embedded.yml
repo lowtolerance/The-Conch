@@ -60,6 +60,19 @@ jobs:
           ref: ba2eb3e066d52212554b71e67624da2e2b92183f
           path: TAF
           persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Install the pinned compiler
+        working-directory: TAF
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install the local TAF link and browser test driver
+        working-directory: The-Conch/embedded
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Compile The Island
+        working-directory: The-Conch/embedded
+        run: node build.mjs
       - name: Build the ESP32-S3 HDMI-CEC and infrared controller with the TAF native renderer
         run: |
           docker run --rm --volume "$GITHUB_WORKSPACE:/project" \
@@ -68,19 +81,19 @@ jobs:
               idf.py set-target esp32s3
               idf.py build
               readelf -Ws build/conch_ir.elf > build/symbols.txt
-              for symbol in cec_phy_tick cec_send cec_wire_send cec_panel_line ir_rmt_learn ir_rmt_send ir_panel_line taf_button nvs_set_blob; do
+              for symbol in wifi_boot wifi_frame cec_phy_tick cec_send cec_wire_send cec_panel_line ir_rmt_learn ir_rmt_send ir_panel_line taf_button nvs_set_blob; do
                 grep -qw "$symbol" build/symbols.txt
               done
               idf.py merge-bin
-              mv build/merged-binary.bin build/Conch-C6-ESP32S3.bin
+              mv build/merged-binary.bin build/Conch-C7-ESP32S3.bin
               cd build
-              sha256sum Conch-C6-ESP32S3.bin | tee SHA256SUMS
+              sha256sum Conch-C7-ESP32S3.bin | tee SHA256SUMS
             '
       - uses: actions/upload-artifact@v7
         with:
-          name: Conch-C6-ESP32S3
+          name: Conch-C7-ESP32S3
           path: |
-            The-Conch/embedded/esp32s3/build/Conch-C6-ESP32S3.bin
+            The-Conch/embedded/esp32s3/build/Conch-C7-ESP32S3.bin
             The-Conch/embedded/esp32s3/build/SHA256SUMS
           if-no-files-found: error
           retention-days: 1
