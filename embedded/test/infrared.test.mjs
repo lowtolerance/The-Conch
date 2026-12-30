@@ -11,7 +11,17 @@ test('Web Serial controller exchanges real C5 frames with the C firmware service
   const exe = firmware(t);
   const child = spawn(exe, ['--serial'], {stdio: ['pipe', 'pipe', 'inherit']});
   const closed = once(child, 'close');
-  t.after(async () => { child.kill(); await closed; });
+  // Windows keeps the executable locked until its process exits. Always
+  // release it before the test hook removes the temporary build directory.
+  try {
+    await exerciseTransport(child);
+  } finally {
+    if (child.exitCode === null) child.kill();
+    await closed;
+  }
+});
+
+async function exerciseTransport(child) {
   const sent = [], pauses = [];
   const port = Object.assign(new EventTarget(), {
     open: async opts => assert.equal(opts.baudRate, 115200),
@@ -57,7 +67,7 @@ test('Web Serial controller exchanges real C5 frames with the C firmware service
   await ir.disconnect();
   assert.equal(ir.connected, false);
   assert.equal(ir.slots.size, 0);
-});
+}
 
 test('fragmented replies, stale IDs, capture failure, cancel and USB loss cannot trigger retries', async () => {
   let rx, lost = 0;
