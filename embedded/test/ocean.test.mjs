@@ -143,3 +143,15 @@ test('a saturated volume step cannot inadvertently change outputs', () => {
     assert.deepEqual(result.room, previous);
   }
 });
+
+test('learning distinguishes unreachable sources from an existing direct route', () => {
+  const cecTV = configureDevice(createRoom(), 'tv', {protocols: ['cec']});
+  const stranded = configure(cecTV, {cec: false});
+  for (const action of ['movie', 'play', 'ok', 'volumeUp']) {
+    assert.throws(() => setRule(stranded, 'RED', action), /No available/);
+  }
+  const playing = configure(dispatch(cecTV, 'xbox').room, {cec: false});
+  const mapped = setRule(setRule(playing, 'RED', 'play'), 'GREEN', 'volumeUp');
+  assert.equal(press(mapped, 'RED').trace[0].device, 'xbox');
+  assert.equal(press(mapped, 'GREEN').trace[0].device, 'bar');
+});

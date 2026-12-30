@@ -143,14 +143,19 @@ export function setRule(room, button, command) {
   // An inactive source can become active. A button with no usable output
   // even after selection, however, cannot be learned in this configuration.
   const can = (id, action) => protocolFor(next, device(next, id), action);
+  const canStart = id => can('tv', 'selectInput') && can(next.audioTarget, 'powerOn') && can(id, 'powerOn');
   let possible;
   if (command === 'off') possible = next.devices.every(d => can(d.id, 'powerOff'));
-  else if (audio.includes(command)) possible = can(next.audioTarget, command);
-  else if (['xbox', 'stream', 'movie'].includes(command)) {
-    possible = can('tv', 'selectInput') && can(next.audioTarget, 'powerOn') &&
-      can(command === 'movie' ? 'stream' : command, 'powerOn');
+  else if (audio.includes(command)) {
+    possible = can(next.audioTarget, command) &&
+      (next.output === next.audioTarget || can('tv', 'selectAudio'));
+  } else if (['xbox', 'stream', 'movie'].includes(command)) {
+    possible = canStart(command === 'movie' ? 'stream' : command);
   } else {
-    possible = sources.some(s => can(s.id, command === 'power' ? 'powerOff' : command));
+    // A source that is already active can still receive direct controls
+    // if the TV subsequently loses its input-selection protocol.
+    possible = sources.some(s => (next.activeSource === s.id || canStart(s.id)) &&
+      can(s.id, command === 'power' ? 'powerOff' : command));
   }
   ensure(possible, 'No available protocol can complete this mapping.');
   const index = next.rules.findIndex(r => r.button === button);

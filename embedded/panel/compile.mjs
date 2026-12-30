@@ -14,7 +14,7 @@ function lookup(key, values, start = 0) {
   const middle = Math.floor(values.length / 2);
   const left = lookup(key, values.slice(0, middle), start);
   const right = lookup(key, values.slice(middle), start + middle);
-  return '(' + key + ' < ' + (start + middle) + ' ? ' + left + ' : ' + right + ')';
+  return '(' + key + '<' + (start + middle) + '?' + left + ':' + right + ')';
 }
 
 function summary(command, result) {
