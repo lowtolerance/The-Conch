@@ -1,4 +1,6 @@
 #include "ir_console.h"
+#include "cec_control.h"
+#include "cec_service.h"
 #include "ir_service.h"
 #include "ir_panel.h"
 #include "taf_native.h"
@@ -6,10 +8,10 @@
 #include <string.h>
 
 static char response[1024];
-static bool menu;
+static enum { NO_MENU, IR_MENU, CEC_MENU } menu;
 
-static const char *screen(const char *line) {
-    const uint8_t *cells = ir_panel_line(line);
+static const char *screen(char *line, int start) {
+    const uint8_t *cells = menu == CEC_MENU ? cec_panel_line(line, start) : ir_panel_line(line);
     size_t len = 0;
     for (size_t row = 0; row < TAF_ROWS; ++row) {
         for (size_t x = 0; x < TAF_COLS; ++x)
@@ -21,26 +23,42 @@ static const char *screen(const char *line) {
 }
 
 // C5 <eight lowercase hex digits> <verb> [device.action] [carrier Hz]
-// Each operation is explicit. Only a validated SEND may drive the emitter.
+// Each operation is explicit. The legacy envelope also supports CEC1.
 static const char *command(char *line) {
+    if (!strcmp(line, "CEC")) {
+        menu = CEC_MENU;
+        return screen("", 1);
+    }
     if (!strcmp(line, "MENU")) {
+        cec_close();
         ir_panel_start();
-        menu = true;
-        return screen("");
+        menu = IR_MENU;
+        return screen("", 1);
     }
     if (!strcmp(line, "EXIT")) {
-        menu = false;
+        cec_close();
+        menu = NO_MENU;
         return "Menu closed";
     }
-    if (strncmp(line, "C5 ", 3)) return menu ? screen(line) : NULL;
-    menu = false;
+    if (strncmp(line, "C5 ", 3)) return menu ? screen(line, 0) : NULL;
+    menu = NO_MENU;
     char *id = line + 3;
     if (strspn(id, "0123456789abcdef") != 8 || id[8] != ' ') return NULL;
     id[8] = 0;
     char *verb = id + 9;
     size_t used = (size_t)snprintf(response, sizeof response, "C5 %s OK", id);
     if (!strcmp(verb, "HELLO")) {
+        cec_close();
         strcat(response, " CONCH_IR_1");
+        return response;
+    }
+    if (!strcmp(verb, "CAPS")) {
+        strcat(response, " CEC1");
+        return response;
+    }
+    if (!strncmp(verb, "CEC ", 4)) {
+        const char *result = cec_command(verb + 4);
+        snprintf(response + used, sizeof response - used, " %s", result);
         return response;
     }
     if (!strcmp(verb, "LIST")) {
@@ -93,7 +111,7 @@ const char *ir_console_feed(uint8_t byte) {
     n = 0;
     if (invalid) {
         invalid = false;
-        return menu ? screen("?") : NULL;
+        return menu ? screen("?", 0) : NULL;
     }
     return *line ? command(line) : NULL;
 }

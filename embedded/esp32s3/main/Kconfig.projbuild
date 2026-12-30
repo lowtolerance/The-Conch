@@ -15,3 +15,13 @@ menu "The Conch infrared"
             Use a separate output to a current-limited external IR LED
             driver. Do not use GPIO 3, the receiver pin or a shared line.
 endmenu
+
+menu "The Conch HDMI-CEC"
+    config CONCH_CEC_GPIO
+        int "CEC open-drain GPIO"
+        range 1 18
+        default 6
+        help
+            Use a dedicated pin via a protected CEC interface. No push-pull,
+            strapping pins or shared IR pins. GPIO 3 is excluded.
+endmenu

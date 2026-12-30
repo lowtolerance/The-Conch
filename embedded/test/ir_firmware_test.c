@@ -1,6 +1,9 @@
 // Hardware boundary doubles. Keep the production record, TAF panel, console,
 // service and RMT symbol conversion in the command path on both host OSes.
 #include "ir_console.h"
+#include "cec_wire.h"
+#include "cec_service.h"
+#include "cec_control.h"
 #include "ir_rmt.h"
 #include "ir_service.h"
 #include "ir_store.h"
@@ -13,6 +16,37 @@ static size_t sizes[40];
 static const char *capture_error, *store_error;
 static unsigned saves, sends;
 static ir_signal sent;
+
+// Deterministic peers for serial integration. TV and Xbox support CEC.
+// The soundbar and streamer have no listener. A TV mute press is ambiguous.
+static uint32_t clock_ms;
+static uint8_t address = 15;
+static cec_message report;
+static unsigned bus_writes;
+uint32_t cec_now_ms(void) { return clock_ms; }
+bool cec_wire_init(void) { return true; }
+void cec_wire_set_address(uint8_t addr) { address = addr; }
+bool cec_wire_receive(cec_message *out, unsigned timeout_ms) {
+    if (report.len) {
+        *out = report;
+        report.len = 0;
+        return true;
+    }
+    clock_ms += timeout_ms;
+    return false;
+}
+cec_tx_status cec_wire_send(const uint8_t *data, size_t len) {
+    assert(len && len <= 16);
+    ++bus_writes;
+    if (data[0] == 0xee || data[0] == 0xe5 || data[0] == 0xe8) return CEC_TX_NACK;
+    assert(address == 14);
+    if (len == 2 && data[1] == 0x8f)
+        report = (cec_message){.len = 3, .data = {((data[0] & 15) << 4) | address, 0x90, 0}};
+    if (len == 3 && data[1] == 0x44 && data[2] == 0x43) return CEC_TX_UNKNOWN;
+    if (len == 3 && data[1] == 0x44 && data[2] == 0x44)
+        report = (cec_message){.len = 4, .data = {0x4e, 0x00, 0x44, 0}};
+    return CEC_TX_OK;
+}
 
 static size_t index_of(const char *key) {
     for (size_t i = 0; i < ir_key_count; ++i) if (!strcmp(ir_keys[i], key)) return i;
@@ -161,6 +195,41 @@ static void commands(void) {
     assert(strstr(line("C5 000000b0 LIST"), ir_keys[ir_key_count-1]));
 }
 
+static void mixed_routes(void) {
+    unsigned before = sends;
+    assert(strstr(line("C5 000000c0 CAPS"), "OK CEC1"));
+    assert(strstr(line("C5 000000c1 CEC OPEN 3000 4 1000 4 2000"), "INVALID"));
+    assert(strstr(line("C5 000000c2 CEC OPEN 3000 4 1000 8 2000 extra"), "INVALID"));
+    assert(strstr(line("C5 000000c3 CEC RUN bar.volumeUp xbox AUTO"), "INACTIVE"));
+    assert(bus_writes == 0 && sends == before);
+    assert(strstr(line("C5 000000c4 CEC OPEN 3000 4 1000 8 2000"), "OK READY"));
+    assert(strstr(line("C5 000000c5 CEC POWER tv"), "OK ON"));
+    assert(strstr(line("C5 000000c6 CEC RUN tv.powerOn xbox AUTO"), "OK ACK"));
+    assert(strstr(line("C5 000000c7 CEC RUN tv.hdmi1 xbox AUTO"), "OK BROADCAST"));
+    assert(strstr(line("C5 000000c8 CEC RUN bar.volumeUp xbox ONLY"), "OK NACK"));
+    assert(strstr(line("C5 000000c9 CEC RUN tv.mute xbox AUTO"), "OK UNCERTAIN"));
+    assert(strstr(line("C5 000000ca CEC RUN bar.volumeUp xbox AUTO extra"), "INVALID"));
+    assert(strstr(line("C5 000000cb CEC RUN tv.invalid xbox AUTO"), "SLOT"));
+    assert(sends == before);
+    assert(strstr(line("C5 000000cc CEC RUN bar.volumeUp xbox AUTO"), "IR_NACK"));
+    assert(strstr(line("C5 000000cd CEC RUN xbox.play xbox AUTO"), "IR_UNSUPPORTED"));
+    assert(sends == before + 2);
+    assert(strstr(line("CEC"), "HDMI-CEC"));
+    assert(strstr(line("bar.mute"), "bar.mute"));
+    assert(strstr(line("A"), "Y confirms"));
+    line("N");
+    assert(sends == before + 2);
+    line("A");
+    assert(strstr(line("Y"), "IR_NACK"));
+    assert(sends == before + 3);
+    clock_ms += 300000;
+    cec_control_tick();
+    assert(!cec_active() && address == 15);
+    assert(strstr(line("C5 000000ce CEC RUN bar.volumeUp xbox AUTO"), "INACTIVE"));
+    assert(strstr(line("C5 000000cf CEC CLOSE"), "CLOSED"));
+    assert(sends == before + 3);
+}
+
 int main(int argc, char **argv) {
     assert(ir_key_count <= 40);
     if (argc == 2 && !strcmp(argv[1], "--serial")) {
@@ -173,5 +242,6 @@ int main(int argc, char **argv) {
     }
     conversion();
     commands();
+    mixed_routes();
     return 0;
 }
