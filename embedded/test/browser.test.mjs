@@ -266,7 +266,7 @@ test('phone connects locally, discovers sources, assigns a path and stops on a l
   const {gzipSync} = await import('node:zlib');
   const html = gzipSync((await standalone()).replace('<head>', '<head><meta name="conch-board" content="7">'));
   const page = await start(t);
-  const child = spawn(firmware(t), ['--serial'], {stdio: ['pipe', 'pipe', 'inherit']});
+  const child = spawn(firmware(t), ['--wifi'], {stdio: ['pipe', 'pipe', 'inherit']});
   const closed = once(child, 'close');
   const replies = createInterface({input: child.stdout, crlfDelay: Infinity});
   const key = 'ab'.repeat(16);
@@ -279,12 +279,20 @@ test('phone connects locally, discovers sources, assigns a path and stops on a l
     if (req.url !== '/command' || req.headers['x-session'] !== key) return res.writeHead(403).end();
     let packet = '';
     for await (const data of req) packet += data;
-    commands.push(packet.slice(12));
-    assert.equal(packet.slice(3,11),commands.length.toString(16).padStart(8,'0'));
     const response = once(replies,'line');
     child.stdin.write(packet + '\n');
     const [line] = await response;
-    if (packet.includes('CEC RUN bar.volumeUp')) return res.destroy();
+    // Chromium may repeat the HTTP POST after a reset. Count only commands
+    // accepted by the exact sequence guard used by the S3 HTTP handler.
+    if (line === 'REJECTED') return res.writeHead(403).end();
+    commands.push(packet.slice(12));
+    assert.equal(packet.slice(3,11),commands.length.toString(16).padStart(8,'0'));
+    if (packet.includes('CEC RUN bar.volumeUp')) {
+      const duplicate = once(replies, 'line');
+      child.stdin.write(packet + '\n');
+      assert.equal((await duplicate)[0], 'REJECTED');
+      return res.destroy();
+    }
     res.end(line);
   }).listen(0, '127.0.0.1');
   try {

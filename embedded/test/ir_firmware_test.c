@@ -242,6 +242,17 @@ static void mixed_routes(void) {
 
 int main(int argc, char **argv) {
     assert(ir_key_count <= 40);
+    if (argc == 2 && !strcmp(argv[1], "--wifi")) {
+        uint32_t next = 1;
+        char frame[128];
+        while (fgets(frame, sizeof frame, stdin)) {
+            size_t n = strcspn(frame, "\r\n");
+            frame[n] = 0;
+            puts(wifi_frame(frame, n, &next) ? ir_network_request(frame) : "REJECTED");
+            fflush(stdout);
+        }
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--serial")) {
         int c;
         while ((c = getchar()) != EOF) {
