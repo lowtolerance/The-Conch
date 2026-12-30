@@ -68,6 +68,7 @@ header {
   background: #149682;
 }
 #settings-open, #ir-open { padding: 0 14px; border: 1px solid #c7cfc8; background: #fff7; }
+#ir-open.connected { background: #e0efe8; color: var(--green); border-color: #91b5a8; }
 header button:hover, .devices button:hover, .row button:hover, .section-head button:hover { background: #dce4de; }
 #error, #warning, .blocked { color: #a5350e; }
 #warning { padding-bottom: 1rem; }
@@ -92,11 +93,27 @@ header button:hover, .devices button:hover, .row button:hover, .section-head but
 #ir-state { color: var(--green); font-size: .87rem; font-weight: 650; }
 #ir-status:not(:empty) { padding: .8rem; background: white; border-radius: 10px; font-size: .9rem; }
 #ir-status, #detail { overflow-wrap: anywhere; }
+.hardware-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #e3e7e1;
+  border-radius: 12px;
+  padding: 4px;
+  margin: .7rem 0 .35rem;
+}
+.hardware-tabs [aria-pressed=true] { background: white; color: var(--green); box-shadow: 0 1px 4px #0b25261c; }
+.cec-grid, .cec-check { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .8rem; align-items: end; }
+.cec-grid label, .cec-check label { margin: 0; min-width: 0; font-size: .9rem; }
+.cec-grid select, .cec-grid input, .cec-check select { min-width: 0; font-size: 1rem; }
+.cec-grid input { font-family: monospace; text-transform: uppercase; letter-spacing: .08em; }
+.cec-grid select { min-width: 5.5rem; }
+.cec-check button { padding: 0 .7rem; color: var(--green); border: 1px solid #959f9d; }
+.cec-check { margin: 1rem 0 .4rem; }
 .ir-fields { display: grid; grid-template-columns: minmax(0, 1fr) 7.4rem; gap: 12px; }
 .ir-fields label { margin-bottom: 0; min-width: 0; }
 .ir-controls button { padding: 0 .8rem; }
 .ir-controls button:not(.primary) { border: 1px solid #c7cfc8; }
-#ir-live { width: 100%; margin: .6rem 0; }
+#ir-live, #cec-live, #cec-open { width: 100%; margin: .6rem 0; }
 
 main {
   display: grid;
@@ -385,6 +402,8 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; vertical-align: middle; 
   .wordmark { font-size: 1.13rem; }
   .device { gap: 9px; }
   .ir-controls button { padding: 0 .5rem; }
+  .cec-check { gap: .5rem; }
+  .cec-check button { padding: 0 .4rem; font-size: .88rem; }
 }
 @media (max-height: 820px) {
   #ir-banner[hidden] ~ #toast { top: max(8px, env(safe-area-inset-top)); bottom: auto; }

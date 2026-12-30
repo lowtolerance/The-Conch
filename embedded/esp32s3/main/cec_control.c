@@ -38,11 +38,18 @@ static uint8_t address(const char *s) {
     return 15;
 }
 
-static const char *route(size_t slot, const char *source, bool fallback) {
+static const char *route(size_t slot, const char *source, const char *mode) {
     if (!cec_active()) return "INACTIVE";
     if (slot >= ir_key_count) return "SLOT";
     if (strcmp(source, "xbox") && strcmp(source, "stream") && strcmp(source, "none"))
         return "INVALID";
+    // An IR-only step of a live CEC plan must expire with the session too.
+    if (!strcmp(mode, "IR")) {
+        const char *error = ir_replay(slot);
+        return error ? error : "IR";
+    }
+    const bool fallback = !strcmp(mode, "AUTO");
+    if (!fallback && strcmp(mode, "ONLY")) return "INVALID";
     const char *delivery = cec_send(ir_keys[slot], source);
     // A missing header ACK or an explicitly unsupported command is safe to
     // substitute. A timeout, partial delivery or broadcast can never be retried.
@@ -75,11 +82,9 @@ static const char *execute(char *args) {
     }
     if (n == 2 && !strcmp(part[0], "POWER")) return cec_power(part[1]);
     if (n == 4 && !strcmp(part[0], "RUN")) {
-        const bool fallback = !strcmp(part[3], "AUTO");
-        if (!fallback && strcmp(part[3], "ONLY")) return "INVALID";
         size_t slot = 0;
         while (slot < ir_key_count && strcmp(ir_keys[slot], part[1])) ++slot;
-        return route(slot, part[2], fallback);
+        return route(slot, part[2], part[3]);
     }
     return "INVALID";
 }
@@ -102,9 +107,9 @@ const uint8_t *cec_panel_line(char *line, int start) {
         pending = NULL;
         status = "Set actual paths before opening";
     } else if (pending) {
-        const bool fallback = !strcmp(pending, "AUTO");
+        const char *mode = pending;
         pending = NULL;
-        status = !strcmp(line, "Y") ? route(slot, inputs[source], fallback) : "Cancelled";
+        status = !strcmp(line, "Y") ? route(slot, inputs[source], mode) : "Cancelled";
     } else if (!strcmp(line, "N") || !strcmp(line, "P")) {
         taf_navigate(*line == 'N' ? TAF_DOWN : TAF_UP, &slot, (uint8_t)ir_key_count);
         status = "";

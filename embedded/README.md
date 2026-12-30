@@ -1,6 +1,6 @@
 # The Conch on TAF Embedded
 
-The Island starts in local simulation mode. Use an existing phone or computer. The default room contains a TV, soundbar, Xbox on HDMI 1 and streamer on HDMI 2. Simulation needs no hardware. [C5 infrared setup](INFRARED.md) adds real signal capture and replay over USB. Both modes run without accounts, telemetry or cloud services.
+The Island starts in local simulation mode. Use an existing phone or computer. The default room contains a TV, soundbar, Xbox on HDMI 1 and streamer on HDMI 2. Simulation needs no hardware. [C5 infrared setup](INFRARED.md) adds real signal capture and replay over USB. [C6 HDMI-CEC](HDMI-CEC.md) adds a wired CEC controller with learned IR fallback. All modes work without accounts, telemetry or cloud services.
 
 ## Try it
 
@@ -14,7 +14,7 @@ For a phone on the same trusted network, start with `node embedded/start.mjs --l
 4. With CEC disabled, select a different source. **Source** power refuses to toggle an estimated or unknown source. Confirm it is on in device settings and retry. **All off** uses discrete standby.
 5. Choose **Learn**, press a virtual key, assign an action and save. Press it, reload and try it again. Edit or delete a binding with its pencil. Settings can restore the default room. Activity keeps the latest 25 events in memory until reload.
 6. **Export TAF panel** downloads a validated room snapshot as JSON. Keep private snapshots outside version control.
-7. For physical control, use **Infrared** with a C5 board on this computer. The browser never opens a port or enables Live IR automatically. The [hardware guide](INFRARED.md) covers the independent TAF serial menu, connections, flashing and bench tests.
+7. For physical control, choose **Hardware → Connect via USB** on this computer. A C5 board offers [infrared](INFRARED.md). With C6 firmware and a protected CEC interface, follow the [HDMI-CEC guide](HDMI-CEC.md) to configure addresses and check power. The browser never opens a port or starts live control automatically.
 
 ## Build the standalone HTML and TAF panel
 
@@ -50,13 +50,14 @@ Use a terminal at least 40 columns by 15 rows. Up/down moves focus. The first th
 | C3 · The Conch | `src/conch.mjs` | Atomic planning and simulation. Prefer CEC where available, otherwise try IR. A missing route cancels the plan. A learned button resolves its targets against current room state on each press. |
 | C4 · The Island | `public/`, `panel/` | Responsive browser editor and TAF Embedded panel. Both consume the same room schema and command semantics. |
 | C5 · Infrared | `src/infrared.mjs`, `esp32s3/` | ESP-IDF firmware for raw RMT learning, nonvolatile slots, playback, native TAF control and an optional Web Serial bridge. |
+| C6 · HDMI-CEC | `src/cec.mjs`, `esp32s3/main/cec_*` | ESP32-S3 open-drain bus driver, message handling, device power reports, native panel and per-step IR fallback. |
 
-Power has a per-device confidence level. The simulator models CEC as confirmed, infrared as estimated and missing observations as unknown. This is a model for these four profiles. Hardware CEC and network control remain outside C5. In Live IR the browser plans an IR-only route and the board reports transmission. No acknowledgement from the appliance is assumed.
+Power has a per-device confidence level. The simulator models CEC as confirmed, infrared as estimated and missing observations as unknown. Live IR uses learned signals exclusively. Live CEC + IR estimates the effects of sends and uses matching on/off reports to confirm power. The board decides whether a fallback is safe. Check the Activity log after a partial sequence. Hardware control stays on the USB host.
 
-The panel generator compiles the finite set of source, power, transport and routing transitions for one validated room. Volume and mute remain separate registers. The ESP32-S3 target uses the same generated JSX as desktop TAF and requires no JavaScript runtime or local server. That C4 simulation build produces a native header. The C5 board build is separate and links the native TAF menu directly.
+The panel generator compiles the finite set of source, power, transport and routing transitions for one validated room. Volume and mute remain separate registers. The ESP32-S3 target uses the same generated JSX as desktop TAF and requires no JavaScript runtime or local server. That C4 simulation build produces a native header. The separate C6 board build links the native TAF infrared and HDMI-CEC menus directly.
 
 ## Verify
 
-Use `npm test` in this directory after setup. The native tests need a C11 compiler (`cc` on Linux, MinGW `gcc` on Windows or override `CC`). Browser tests use installed Chrome by default. Set `CHROME_PATH` to a Chromium executable or `WEBKIT_PATH` to a Playwright WebKit executable to override. The tests compare complete 40×15 color cell frames from the ESP32-S3 native simulator with TAF desktop captures, exercise the room model, verify the static server and drive both served and offline browser interfaces.
+Use `npm test` in this directory after setup. The native tests need a C11 compiler (`cc` on Linux, MinGW `gcc` on Windows or override `CC`). Browser tests use installed Chrome by default. Set `CHROME_PATH` to a Chromium executable or `WEBKIT_PATH` to a Playwright WebKit executable to override. The tests compare complete 40×15 color cell frames from the ESP32-S3 native simulator with TAF desktop captures, exercise the room model, verify the static server and drive both served and offline browser interfaces. C6 also tests the wire engine against synthesized waveforms and connects the browser to the C firmware service with simulated devices on the hardware side.
 
 The workflow runs on pushes affecting this experiment on `experimental/conch-embedded` in a public repository, using the standard Windows and Ubuntu runners. It also compiles the ESP32-S3 image with ESP-IDF 5.5.2. It has read-only repository permissions and no deployment step.

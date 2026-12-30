@@ -7,6 +7,7 @@ const publicFiles = new Map([
   ['/index.html', 'public/index.html'],
   ['/island.css', 'public/island.css'],
   ['/island.mjs', 'public/island.mjs'],
+  ['/src/cec.mjs', 'src/cec.mjs'],
   ['/src/infrared.mjs', 'src/infrared.mjs'],
   ['/src/conch.mjs', 'src/conch.mjs'],
   ['/src/ocean.mjs', 'src/ocean.mjs'],

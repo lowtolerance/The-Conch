@@ -1,5 +1,6 @@
 // Local USB transport only. Simulation never opens a port. The board owns
 // waveforms and validates them again on every replay.
+import {failure, openCommand, routeRoom} from './cec.mjs';
 import {CAPABILITIES, COMMANDS, createRoom} from './ocean.mjs';
 
 const labels = {...COMMANDS, powerOn: 'Power on', powerOff: 'Power off',
@@ -44,12 +45,14 @@ export class IRController {
     this.#delay = delay;
   }
   get supported() { return !!this.#serial?.requestPort; }
+  get cecSupported() { return !!this.#link?.cec; }
+  get cecActive() { return !!this.#link?.active; }
   get connected() { return !!this.#link?.ready; }
   get slots() { return new Set(this.#slots); }
   get busy() { return this.#busy; }
 
   async #exclusive(operation) {
-    if (this.#busy) throw Error('An IR operation is in progress.');
+    if (this.#busy) throw Error('A hardware operation is in progress.');
     this.#busy = true;
     try { return await operation(); }
     finally { this.#busy = false; }
@@ -69,7 +72,10 @@ export class IRController {
         port.addEventListener('disconnect', link.lost);
         void this.#listen(link);
         const id = await this.#request('HELLO');
-        if (id !== 'CONCH_IR_1') throw Error('This port is not running Conch C5 firmware.');
+        if (id !== 'CONCH_IR_1') throw Error('Expected Conch C5 or C6 firmware on this port.');
+        // Original C5 firmware rejects CAPS. Keep its IR interface usable.
+        try { link.cec = (await this.#request('CAPS')) === 'CEC1'; }
+        catch (error) { if (error.code !== 'COMMAND') throw error; }
         await this.#refresh();
         if (link !== this.#link) throw Error('Lost USB connection.');
         link.ready = true;
@@ -80,7 +86,12 @@ export class IRController {
     });
   }
 
-  disconnect() { return this.#exclusive(() => this.#close(this.#link)); }
+  disconnect() {
+    return this.#exclusive(async () => {
+      try { if (this.cecActive) await this.#release(); }
+      finally { await this.#close(this.#link); }
+    });
+  }
   stop() { this.#stopped = true; }
 
   async #close(link, lost = false) {
@@ -115,8 +126,10 @@ export class IRController {
           const reply = line.slice(pending.prefix.length).replace(/\r$/, '');
           if (reply === 'OK') pending.done('');
           else if (reply.startsWith('OK ')) pending.done(reply.slice(3));
-          else if (reply.startsWith('ERR ')) pending.fail(Error(errors.get(reply.slice(4)) ?? 'Board rejected the command.'));
-          else throw Error('Invalid reply');
+          else if (reply.startsWith('ERR ')) {
+            const code = reply.slice(4);
+            pending.fail(Object.assign(Error(errors.get(code) ?? 'Board rejected the command.'), {code}));
+          } else throw Error('Invalid reply');
         }
       }
     } catch { /* reject any pending request and disarm */ }
@@ -161,7 +174,10 @@ export class IRController {
   learn(key, hz) {
     return this.#exclusive(async () => {
       if (![36000, 38000, 40000, 56000].includes(hz)) throw Error('Unsupported IR carrier.');
-      const reply = await this.#request('LEARN ' + validate(key) + ' ' + hz);
+      validate(key);
+      // Learning blocks the board's command task for up to eight seconds.
+      if (this.cecActive) await this.#release();
+      const reply = await this.#request('LEARN ' + key + ' ' + hz);
       const [count, carrier] = reply.split(' ').map(Number);
       if (reply !== count + ' ' + hz || carrier !== hz ||
           !Number.isInteger(count) || count < 7 || count > 255 || !(count % 2))
@@ -182,6 +198,55 @@ export class IRController {
     return this.#exclusive(async () => {
       if (!this.#slots.has(validate(key))) throw Error('Learn this signal first.');
       await this.#request('SEND ' + key);
+    });
+  }
+
+  async #cecRequest(body) {
+    const status = await this.#request(body);
+    if (status === 'INACTIVE' && this.#link) this.#link.active = false;
+    return status;
+  }
+
+  openCEC(config) {
+    return this.#exclusive(async () => {
+      if (!this.cecSupported || this.cecActive) throw Error('Use a connected C6 board with CEC closed.');
+      const status = await this.#cecRequest(openCommand(config));
+      if (status !== 'READY') throw failure(status);
+      this.#link.active = true;
+    });
+  }
+
+  async #release() {
+    const status = await this.#cecRequest('CEC CLOSE');
+    if (status !== 'CLOSED') throw failure(status);
+    this.#link.active = false;
+  }
+
+  closeCEC() {
+    return this.#exclusive(async () => { if (this.cecActive) await this.#release(); });
+  }
+
+  queryPower(device) {
+    return this.#exclusive(async () => {
+      if (!this.cecActive) throw failure('INACTIVE');
+      if (!['tv', 'bar', 'xbox', 'stream'].includes(device)) throw failure('INVALID');
+      const status = await this.#cecRequest('CEC POWER ' + device);
+      if (!['ON', 'OFF', 'STARTING', 'STOPPING'].includes(status)) throw failure(status);
+      return status.toLowerCase();
+    });
+  }
+
+  runRoom(previous, plan) {
+    return this.#exclusive(async () => {
+      if (!this.cecActive) throw failure('INACTIVE');
+      this.#stopped = false;
+      await this.#refresh();
+      return routeRoom(previous, plan, {
+        slots: {valid: key => slots.has(key), learned: this.#slots},
+        request: body => this.#cecRequest(body),
+        stopped: () => this.#stopped || !this.cecActive,
+        delay: this.#delay,
+      });
     });
   }
 

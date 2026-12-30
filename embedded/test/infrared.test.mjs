@@ -64,6 +64,29 @@ async function exerciseTransport(child) {
   assert.equal(sent.length, 9);
   await ir.send('bar.mute');
   assert.equal(sent.at(-1), 'bar.mute');
+  assert.equal(ir.cecSupported, true);
+  assert.equal(ir.cecActive, false);
+  await ir.openCEC({ownPath:'3000', xboxAddress:4, xboxPath:'1000', streamAddress:8, streamPath:'2000'});
+  assert.equal(await ir.queryPower('tv'), 'on');
+  const live = createRoom();
+  const started = await ir.runRoom(live, dispatch(live, 'xbox'));
+  assert.deepEqual(started.trace.map(s => s.delivery), ['ACK', 'ACK', 'BROADCAST', 'IR_NACK', 'IR_NACK']);
+  assert.ok(started.trace.every(s => s.confidence === 'estimated'));
+  assert.equal(started.room.devices[0].confidence, 'estimated');
+  assert.equal(started.room.devices[1].confidence, 'estimated');
+  const up = await ir.runRoom(started.room, dispatch(started.room, 'volumeUp'));
+  assert.equal(up.trace[0].protocol, 'ir');
+  assert.equal(up.room.volume, 21);
+  assert.equal(sent.length, 10, 'the host must never duplicate the board fallback');
+  const onlyCEC = configureDevice(up.room, 'bar', {protocols: ['cec']});
+  await assert.rejects(ir.runRoom(onlyCEC, dispatch(onlyCEC, 'volumeUp')), /no enabled IR/);
+  const onlyIR = configureDevice(up.room, 'bar', {protocols: ['ir']});
+  const direct = await ir.runRoom(onlyIR, dispatch(onlyIR, 'volumeUp'));
+  assert.equal(direct.trace[0].delivery, 'IR');
+  await ir.learn('bar.volumeUp', 38000);
+  assert.equal(ir.cecActive, false);
+  await assert.rejects(ir.runRoom(onlyIR, dispatch(onlyIR, 'volumeUp')), /inactive/);
+  await ir.closeCEC();
   await ir.disconnect();
   assert.equal(ir.connected, false);
   assert.equal(ir.slots.size, 0);
@@ -83,6 +106,7 @@ test('fragmented replies, stale IDs, capture failure, cancel and USB loss cannot
           rx.enqueue(new TextEncoder().encode(chunk));
       };
       if (command === 'HELLO') respond('OK CONCH_IR_1');
+      else if (command === 'CAPS') respond('ERR COMMAND');
       else if (command === 'LIST') respond('OK tv.volumeUp tv.volumeDown');
       else if (command.startsWith('LEARN')) respond('ERR TIMEOUT');
       else if (command.startsWith('SEND')) {

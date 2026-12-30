@@ -75,8 +75,8 @@ static void direct(void) {
 
     reset(0);
     assert(cec_phy_request(&a, now, power, 2));
-    while (!done_a) tick(false, a.index == 0);
-    assert(a.result == CEC_TX_UNKNOWN && !frames_b); // later NACK
+    for (unsigned i = 0; i < 5000 && !done_a; ++i) tick(false, a.index == 0);
+    assert(done_a && a.result == CEC_TX_UNKNOWN && !frames_b); // later NACK
 }
 
 static void polls_and_broadcast(void) {
@@ -126,10 +126,21 @@ static void faults(void) {
     assert(a.result == CEC_TX_BUSY && done_a == 1 && !a.drive_low && !b.drive_low);
     reset(0);
     assert(cec_phy_request(&a, now, key, 3));
-    while (!a.drive_low) tick(false, true);
+    for (unsigned i = 0; i < 500 && !a.drive_low; ++i) tick(false, true);
+    assert(a.drive_low);
     now += 650; // delayed alarm while driving must release the pin
     tick(false, true);
     assert(a.result == CEC_TX_UNKNOWN && done_a == 1 && !a.drive_low);
+
+    reset(0);
+    assert(cec_phy_request(&a, now, key, 3));
+    for (unsigned i = 0; i < 5000 && !b.drive_low; ++i) tick(false, true);
+    assert(b.drive_low); // faulty external sink fails to hold the ACK low
+    for (unsigned i = 0; i < 12; ++i) {
+        now += CEC_TICK_US;
+        cec_phy_tick(&b, now, i < 11, true);
+    }
+    assert(!b.drive_low);
 
     reset(0);
     for (unsigned t = 0; t < 4500 + 30 * 2400; t += CEC_TICK_US) {

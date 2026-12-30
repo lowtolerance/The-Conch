@@ -14,7 +14,7 @@
       <path d="M35 34C33 23 40 16 32 9C18-5 -3 11 6 26C11 35 25 34 28 24C31 11 14 8 13 19C12 27 23 27 22 20M19 32L35 34" stroke-width="3.6"/>
     </symbol>
     <symbol id="settings" viewBox="0 0 24 24"><path d="M3 7h10m5 0h3M3 17h3m5 0h10"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></symbol>
-    <symbol id="infrared" viewBox="0 0 24 24"><path d="M2 7a16 16 0 0 1 20 0M5 11a11 11 0 0 1 14 0M8 15a6 6 0 0 1 8 0"/><circle cx="12" cy="19" r="1.5"/></symbol>
+    <symbol id="usb" viewBox="0 0 24 24"><path d="M12 18V2m-3 3 3-3 3 3M12 16l-6-4v-2m6 3 6-4V7"/><circle cx="12" cy="20" r="2"/><circle cx="6" cy="8" r="1.5"/><path d="M16.5 4h3v3h-3z"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
     <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="edit" viewBox="0 0 24 24"><path d="m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4"/></symbol>
@@ -38,14 +38,14 @@
     <div class="wordmark"><svg aria-hidden="true"><use href="#shell"/></svg>The Conch</div>
     <span class="island">The Island</span>
     <span class="local">Local simulation</span>
-    <button id="ir-open" aria-label="Infrared"><svg aria-hidden="true"><use href="#infrared"/></svg>Infrared</button>
+    <button id="ir-open"><svg aria-hidden="true"><use href="#usb"/></svg>Hardware</button>
     <button id="settings-open" aria-label="Settings"><svg aria-hidden="true"><use href="#settings"/></svg><span>Settings</span></button>
   </header>
   <noscript>Enable JavaScript to run the simulator in this browser.</noscript>
   <p id="warning" role="alert" hidden></p>
   <div id="ir-banner" hidden>
-    <span role="status">Live IR · Remote controls real devices</span>
-    <button id="ir-stop">Stop live IR</button>
+    <span role="status"></span>
+    <button id="ir-stop">Stop live</button>
   </div>
   <main>
     <section class="room" aria-label="Living room">

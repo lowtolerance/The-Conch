@@ -1,6 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
+import {spawn} from 'node:child_process';
+import {createInterface} from 'node:readline';
+import {firmware} from './ir-host.mjs';
 import {readFile, writeFile, mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -177,4 +180,83 @@ test('Island uses USB only on request and live IR preflights every route', async
   assert.ok(await page.isDisabled('#ir-send'));
   await page.click('#ir-disconnect');
   await page.waitForSelector('#ir-connect');
+});
+
+test('The Island drives the native CEC service and learned IR fallback over local serial', async t => {
+  const server = islandServer().listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const page = await start(t);
+  const child = spawn(firmware(t), ['--serial'], {stdio: ['pipe', 'pipe', 'inherit']});
+  const closed = once(child, 'close');
+  const calls = [];
+  try {
+    const replies = createInterface({input: child.stdout, crlfDelay: Infinity});
+    await page.exposeFunction('serialExchange', async packet => {
+      calls.push(packet.trim().slice(12));
+      const response = once(replies, 'line');
+      child.stdin.write(packet);
+      return (await response)[0] + '\r\n';
+    });
+    await page.addInitScript(() => {
+      let rx;
+      const port = Object.assign(new EventTarget(), {
+        async open() {}, async close() {},
+        readable: new ReadableStream({start(c) { rx = c; }}),
+        writable: new WritableStream({async write(bytes) {
+          const reply = await window.serialExchange(new TextDecoder().decode(bytes));
+          rx.enqueue(new TextEncoder().encode(reply));
+        }}),
+      });
+      Object.defineProperty(navigator, 'serial', {value: {requestPort: async () => port}});
+    });
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto('http://127.0.0.1:' + server.address().port + '/');
+    await page.click('#ir-open');
+    await page.click('#ir-connect');
+    for (const slot of ['tv.audioBar', 'bar.powerOn']) {
+      await page.selectOption('#ir-device', slot.split('.')[0]);
+      await page.selectOption('#ir-slot', slot);
+      await page.click('#ir-learn');
+      await page.click('#ir-confirm');
+      await page.locator('#ir-status').filter({hasText: '67 pulses'}).waitFor();
+    }
+    assert.ok(!calls.some(c => c.startsWith('CEC')));
+    await page.click('#cec-tab');
+    await page.fill('#cec-own-path', '1000');
+    await page.click('#cec-open');
+    await page.locator('#ir-status').filter({hasText: 'distinct'}).waitFor();
+    assert.ok(!calls.some(c => c.startsWith('CEC')));
+    await page.fill('#cec-own-path', '3100');
+    await page.click('#cec-open');
+    await page.click('#cec-query');
+    await page.locator('#ir-status').filter({hasText: 'confirmed on'}).waitFor();
+    assert.ok(!calls.some(c => c.startsWith('CEC RUN')));
+    await page.click('#cec-live');
+    await page.click('[data-cmd=xbox]');
+    await page.locator('#latest').filter({hasText: 'fallback'}).waitFor({timeout: 12000});
+    await page.click('#latest summary');
+    const trace = await page.innerText('#latest');
+    assert.match(trace, /HDMI-CEC.*estimated/);
+    assert.match(trace, /Infrared.*estimated/);
+    assert.match(trace, /No CEC address acknowledgement/);
+    assert.deepEqual(calls.filter(c => c.startsWith('CEC RUN') || c.startsWith('SEND')), [
+      'CEC RUN xbox.powerOn xbox ONLY', 'CEC RUN tv.hdmi1 xbox ONLY',
+      'CEC RUN bar.powerOn xbox AUTO', 'CEC RUN tv.audioBar xbox AUTO',
+    ]);
+    await page.click('[data-cmd=movie]');
+    await page.locator('#latest').filter({hasText: 'no enabled IR backup'}).waitFor();
+    assert.equal(await page.isVisible('#ir-banner'), false);
+    assert.match(await page.innerText('#source'), /Xbox/);
+    await page.click('#ir-open');
+    await page.click('#cec-close');
+    await page.waitForSelector('#cec-open');
+    assert.equal(calls.at(-1), 'CEC CLOSE');
+    await page.reload();
+    assert.equal(await page.isVisible('#ir-banner'), false);
+    assert.equal(calls.filter(c => c.startsWith('CEC OPEN')).length, 1);
+  } finally {
+    child.kill();
+    await closed;
+  }
 });

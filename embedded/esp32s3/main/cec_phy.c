@@ -44,6 +44,13 @@ static unsigned IRAM_ATTR receive(cec_phy *p, uint32_t now, bool low, bool space
         return 0;
     }
     const bool start = p->bit == START;
+    // A disconnected sink can report high even during our ACK. Always
+    // release the pad in that case, rather than carrying a stale ACK to idle.
+    if (p->drive_low && !low) {
+        p->drive_low = false;
+        p->bit = IDLE;
+        return 0;
+    }
     if (p->drive_low && t >= ZERO_LOW) p->drive_low = false;
     if (fall) {
         if (!p->raised || (start ? t < 4250 || t > 4750 : t < 2000 || t > 2800)) {

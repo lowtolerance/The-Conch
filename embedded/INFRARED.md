@@ -1,5 +1,7 @@
 # C5 · ESP32-S3 infrared
 
+C6 keeps the C5 IR hardware and signal slots. Use the [C6 firmware and setup](HDMI-CEC.md) for HDMI-CEC. In the current Island app, open **Hardware → Connect via USB** and select **Infrared** if tabs appear.
+
 The Conch records a demodulated IR frame under a device and action, saves it in flash and replays it on request. The board uses TAF Embedded for a 40×15 serial menu. You can run this menu with a serial terminal alone. The Island adds browser controls and multi-device plans. No Wi-Fi provisioning, external server, account or network connection is needed at runtime.
 
 ## Hardware
@@ -43,12 +45,12 @@ idf.py -p PORT flash
 ## First optical test
 
 1. Start The Island with `node embedded/start.mjs` from the repository root. Open [localhost](http://127.0.0.1:8787/) on the USB host in a desktop browser with Web Serial. A plain LAN HTTP page on a phone cannot access this USB port. Alternatively use the serial menu below.
-2. Choose **Infrared → Connect via USB**. Select the board. Connection reads the available slots and leaves simulation active.
+2. Choose **Hardware → Connect via USB**. Select the board. Connection reads the available slots and leaves simulation active.
 3. Choose an action with an obvious, reversible effect such as **TV → Volume down**. Select 38 kHz unless the remote and receiver require another carrier. Choose **Learn code → Start learning**. Aim at the receiver and tap the original remote once within eight seconds. Check the saved pulse count.
 4. Set the original remote aside. Aim the emitter at the TV and choose **Test send** once. Check the TV itself. A successful send only confirms that the transmitter completed the frame. This test does not update the simulated room.
 5. Unplug and reconnect the board. Verify the slot is still listed and replay it once more. Start a replacement and let it time out. The earlier code should still work. **Forget** removes the selected signal after confirmation.
 6. Teach every action required by a planned activity before enabling **Live IR**. For an Xbox start from standby with a soundbar the default slots are `xbox.powerOn`, `tv.powerOn`, `tv.hdmi1`, `bar.powerOn` and `tv.audioBar`. Hardware lacking a dedicated command for one of the steps may only support individual sends. Never teach a toggle as a discrete on or off command.
-7. Verify the physical source, input and power states match the starting simulation. Test a learned single command first. Enable Live IR for the session. The Island checks the whole route against the board before sending. **Stop live IR** prevents later steps. A completed signal cannot be undone. If disconnected or interrupted, check devices manually before trying again. Physical source power-off needs fresh confirmation.
+7. Verify the physical source, input and power states match the starting simulation. Test a learned single command first. Enable Live IR for the session. The Island checks the whole route against the board before sending. **Stop live** prevents later steps. A completed signal cannot be undone. If disconnected or interrupted, check devices manually before trying again. Physical source power-off needs fresh confirmation.
 
 ## Serial menu
 

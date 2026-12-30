@@ -222,12 +222,17 @@ static void mixed_routes(void) {
     line("A");
     assert(strstr(line("Y"), "IR_NACK"));
     assert(sends == before + 3);
+    const unsigned frames = bus_writes;
+    assert(strstr(line("C5 000000d0 CEC RUN bar.volumeUp xbox INVALID"), "INVALID"));
+    assert(strstr(line("C5 000000d1 CEC RUN bar.volumeUp xbox IR"), "OK IR"));
+    assert(bus_writes == frames && sends == before + 4);
     clock_ms += 300000;
     cec_control_tick();
     assert(!cec_active() && address == 15);
     assert(strstr(line("C5 000000ce CEC RUN bar.volumeUp xbox AUTO"), "INACTIVE"));
+    assert(strstr(line("C5 000000d2 CEC RUN bar.volumeUp xbox IR"), "INACTIVE"));
     assert(strstr(line("C5 000000cf CEC CLOSE"), "CLOSED"));
-    assert(sends == before + 3);
+    assert(sends == before + 4);
 }
 
 int main(int argc, char **argv) {

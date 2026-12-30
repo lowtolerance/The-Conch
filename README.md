@@ -1,11 +1,12 @@
 The Conch
 ========== 
 
-**TAF Embedded experiment · C1–C5**
+**TAF Embedded experiment · C1–C6**
 
 Run `node embedded/start.mjs` with Node 24 and open [The Island](http://127.0.0.1:8787/).
 [Setup, controls and native panel tests](embedded/README.md) cover the local simulator.
 [C5 infrared setup](embedded/INFRARED.md) adds ESP32-S3 signal learning and replay over USB.
+[C6 HDMI-CEC setup](embedded/HDMI-CEC.md) adds local TV and source control with learned IR fallback.
 The original 2018 prototype and its design notes below are preserved for reference.
 
 <blockquote>But there was a stillness about Ralph as he sat that marked him out: there was his size, and attractive appearance; and most obscurely, yet most powerfully, there was <em>The Conch</em>.</blockquote>
