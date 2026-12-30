@@ -1,6 +1,12 @@
 The Conch
 ========== 
 
+**TAF Embedded experiment · C1–C4**
+
+Run `node embedded/start.mjs` with Node 24 and open [The Island](http://127.0.0.1:8787/).
+[Setup, controls and native panel tests](embedded/README.md) cover the new local simulator.
+The original 2018 prototype and its design notes below are preserved for reference.
+
 <blockquote>But there was a stillness about Ralph as he sat that marked him out: there was his size, and attractive appearance; and most obscurely, yet most powerfully, there was <em>The Conch</em>.</blockquote>
 
 What is The Conch

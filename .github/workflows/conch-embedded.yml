@@ -1,0 +1,46 @@
+name: The Conch on TAF Embedded
+on:
+  push:
+    branches: [experimental/conch-embedded]
+    paths:
+      - 'embedded/**'
+      - '.github/workflows/conch-embedded.yml'
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: The-Conch
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: lowtolerance/TAF
+          ref: ba2eb3e066d52212554b71e67624da2e2b92183f
+          path: TAF
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Install the pinned compiler
+        working-directory: TAF
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install the local TAF link and browser test driver
+        working-directory: The-Conch/embedded
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Compile The Island
+        working-directory: The-Conch/embedded
+        run: node build.mjs
+      - name: Check routing, the browser and native TAF parity
+        working-directory: The-Conch/embedded
+        run: npm test

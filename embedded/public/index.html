@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f3ed">
+  <title>The Island · The Conch</title>
+  <link rel="stylesheet" href="/island.css">
+  <script type="module" src="/island.mjs"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="shell" viewBox="0 0 40 40">
+      <path d="M35 34C33 23 40 16 32 9C18-5 -3 11 6 26C11 35 25 34 28 24C31 11 14 8 13 19C12 27 23 27 22 20M19 32L35 34" stroke-width="3.6"/>
+    </symbol>
+    <symbol id="settings" viewBox="0 0 24 24"><path d="M3 7h10m5 0h3M3 17h3m5 0h10"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="edit" viewBox="0 0 24 24"><path d="m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="tv" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M7 20h10"/></symbol>
+    <symbol id="bar" viewBox="0 0 24 24"><rect x="1.5" y="9" width="21" height="6" rx="2"/><path d="M5 12h.1M19 12h.1M11 12h2"/></symbol>
+    <symbol id="xbox" viewBox="0 0 24 24"><path d="M9 6c2 1 4 1 6 0 5-2 7 5 7 10 0 5-4 3-6 0H8c-2 3-6 5-6 0C2 11 4 4 9 6Z"/><path d="M8 9v4m-2-2h4m5 1h.1M18 10h.1"/></symbol>
+    <symbol id="stream" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 9 5 3-5 3z" fill="currentColor"/></symbol>
+    <symbol id="movie" viewBox="0 0 24 24"><path d="m2 7 19-5 .8 4L3 11zM3 11h18v10H3zM7 6l3 3m3-5 3 3"/></symbol>
+    <symbol id="power" viewBox="0 0 24 24"><path d="M12 3v9m5-6a8.5 8.5 0 1 1-10 0"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M4 11h11c4 0 6 2 6 7"/></symbol>
+    <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="m7 5 12 7-12 7z" fill="currentColor"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M8 6v12M16 6v12" stroke-width="4"/></symbol>
+    <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 10l5 5m-5 0 5-5"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M2 5l1 6 6-1M12 7v6l3 2"/></symbol>
+  </svg>
+
+  <header>
+    <div class="wordmark"><svg aria-hidden="true"><use href="#shell"/></svg>The Conch</div>
+    <span class="island">The Island</span>
+    <span class="local">Local simulation</span>
+    <button id="settings-open" aria-label="Settings"><svg aria-hidden="true"><use href="#settings"/></svg><span>Settings</span></button>
+  </header>
+  <noscript>Enable JavaScript to run the simulator in this browser.</noscript>
+  <p id="warning" role="alert" hidden></p>
+  <main>
+    <section class="room" aria-label="Living room">
+      <svg class="horizon" preserveAspectRatio="xMidYMid slice" viewBox="0 0 360 240" aria-hidden="true">
+        <defs>
+          <linearGradient id="sky" x2="0" y2="1">
+            <stop stop-color="#0c2937"/><stop offset=".36" stop-color="#1a5261"/>
+            <stop offset=".59" stop-color="#f7a579"/><stop offset=".61" stop-color="#ffcb8a"/>
+            <stop offset=".62" stop-color="#438e90"/><stop offset="1" stop-color="#092636"/>
+          </linearGradient>
+          <linearGradient id="sun" x2="0" y2="1">
+            <stop stop-color="#ffd588"/><stop offset=".85" stop-color="#ff764b"/>
+          </linearGradient>
+        </defs>
+        <rect width="360" height="240" fill="url(#sky)"/>
+        <circle cx="268" cy="123" r="49" fill="url(#sun)"/>
+        <path fill="#285b62" d="m0 133 21 3 18-5 15 1 28-6 14 3 34-8 17-3 55 20 30 3 19 8H0zm283 16 12-4 28-20 15-3 25-15v42"/>
+        <path fill="#133f48" d="M0 101c32 5 54 29 68 28 30-5 44 13 80 15l32 6H0zm270 48c20-2 30-2 40-7 25-13 30-4 50-13v20"/>
+        <path stroke="#fcca8b" fill="none" stroke-width="2.5" d="M226 151h81m-61 4h45m-57 3h37m7 0h23m-52 6h33m-20 5h37m-49 4h22m-15 8h49m-36 6h12"/>
+        <path stroke="#96cdc2" fill="none" d="M20 157h72m22-3h49m18 2h14m121 5h44M86 172h82m-59 6h74m-12-14h52m-23 21h32m-31 13h28m49 1h79m-55-24h58"/>
+        <path fill="#0b2d39" d="m0 161 44 4 47 25 57 11 37 18 49 5 44 17H0z"/>
+        <path stroke="#0b2d39" stroke-width="2" fill="none" d="m187 85 8 3 5-5m8-14 8 3 6-6m-2 30 5 2 5-5"/>
+        <g fill="#fff8da"><circle cx="217" cy="24" r="1"/><circle cx="256" cy="62" r="1"/><circle cx="282" cy="44" r="1.6"/><circle cx="322" cy="22" r="1"/><circle cx="321" cy="85" r="1"/></g>
+      </svg>
+      <h1>Living room</h1>
+      <p id="source"></p>
+      <p id="output"></p>
+    </section>
+
+    <section class="remote" aria-label="Virtual remote">
+      <div class="remote-head">
+        <span><svg aria-hidden="true"><use href="#shell"/></svg>CONCH</span>
+        <button data-cmd="off"><svg aria-hidden="true"><use href="#power"/></svg>All off</button>
+      </div>
+      <div class="modes">
+        <button data-cmd="xbox"><svg aria-hidden="true"><use href="#xbox"/></svg>Xbox</button>
+        <button data-cmd="stream"><svg aria-hidden="true"><use href="#stream"/></svg>Watch TV</button>
+        <button data-cmd="movie"><svg aria-hidden="true"><use href="#movie"/></svg>Movie night</button>
+      </div>
+      <div class="pad">
+        <button data-cmd="up" aria-label="Up"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        <button data-cmd="right" aria-label="Right"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        <button data-cmd="down" aria-label="Down"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        <button data-cmd="left" aria-label="Left"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        <button data-cmd="ok" aria-label="Select">OK</button>
+      </div>
+      <div class="transport">
+        <button data-cmd="back" aria-label="Back"><svg aria-hidden="true"><use href="#back"/></svg></button>
+        <button data-cmd="home" aria-label="Home"><svg aria-hidden="true"><use href="#home"/></svg></button>
+        <button data-cmd="power" aria-label="Source power"><svg aria-hidden="true"><use href="#power"/></svg>Source</button>
+        <button data-cmd="play" aria-label="Play"><svg aria-hidden="true"><use href="#play"/></svg></button>
+        <button data-cmd="pause" aria-label="Pause"><svg aria-hidden="true"><use href="#pause"/></svg></button>
+        <button data-cmd="mute" aria-label="Mute"><svg aria-hidden="true"><use href="#mute"/></svg></button>
+      </div>
+      <div class="volume">
+        <button data-cmd="volumeDown" aria-label="Volume down"><svg aria-hidden="true"><use href="#minus"/></svg></button>
+        <output aria-label="Volume"></output>
+        <button data-cmd="volumeUp" aria-label="Volume up"><svg aria-hidden="true"><use href="#plus"/></svg></button>
+      </div>
+    </section>
+
+    <section class="devices">
+      <h2>Devices</h2>
+      <div id="device-list"></div>
+      <button id="export" title="Download this room as JSON for the TAF Embedded panel compiler">
+        <svg aria-hidden="true"><use href="#download"/></svg>Export TAF panel
+      </button>
+    </section>
+    <section class="shortcuts">
+      <div class="section-head">
+        <h2>Learned buttons</h2>
+        <button id="learn"><svg aria-hidden="true"><use href="#plus"/></svg>Learn</button>
+      </div>
+      <div id="buttons"></div>
+    </section>
+    <section class="activity">
+      <div class="section-head">
+        <h2>Activity</h2>
+        <button id="history-open"><svg aria-hidden="true"><use href="#history"/></svg>History</button>
+      </div>
+      <div id="latest"></div>
+    </section>
+  </main>
+  <div id="toast" role="status"></div>
+  <dialog aria-labelledby="title">
+    <div class="section-head">
+      <h2 id="title"></h2>
+      <button id="close" aria-label="Close"><svg aria-hidden="true"><use href="#plus"/></svg></button>
+    </div>
+    <div id="detail"></div>
+    <p id="error" role="alert" hidden></p>
+  </dialog>
+</body>
+</html>
