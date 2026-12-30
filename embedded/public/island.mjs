@@ -2,12 +2,17 @@ import {
   BUTTONS, COMMANDS, PROTOCOLS, configure, configureDevice, createRoom, dispatch,
   observe, press, removeRule, restoreRoom, setRule,
 } from '../src/conch.mjs';
+import { IRController, IR_SLOTS } from '../src/infrared.mjs';
 
 const $ = selector => document.querySelector(selector);
 const dialog = $('dialog');
 const detail = $('#detail');
 const store = 'the-conch.room.v1';
 const events = [];
+const ir = new IRController();
+// USB permission and real transmission mode are never restored from storage.
+let live = false, pending = false;
+let irSlot = IR_SLOTS[0].key, carrier = 38000;
 let room = load();
 let timer;
 
@@ -120,7 +125,7 @@ function eventView(event) {
 }
 
 function emptyHistory() {
-  return el('p', 'Choose Xbox, Watch TV or Movie night. See each simulated command and why it was sent here.', 'help');
+  return el('p', 'Choose Xbox, Watch TV or Movie night. See each command and why it was sent here.', 'help');
 }
 
 function render() {
@@ -143,9 +148,38 @@ function renderKeys() {
   if (!room.rules.length) $('#buttons').append(el('p', 'Learn a button to add your first shortcut.', 'help'));
 }
 
-function run(command, key) {
-  const result = key ? press(room, key) : dispatch(room, command);
-  const label = (key ? key + ' · ' : '') + COMMANDS[command];
+async function run(command, key, confirmed = false) {
+  if (pending || ir.busy) return;
+  let input = live ? configure(room, {cec: false}) : room;
+  // Simulated CEC acknowledgements cannot authorize a physical power change.
+  if (live && command === 'power' && room.activeSource) {
+    if (!confirmed) {
+      open('Turn off ' + name(room.activeSource) + '?',
+        el('p', 'Check that the active source is on and its learned Off signal is a dedicated power-off command.', 'help'),
+        actions(button('Cancel', () => dialog.close()), irButton('confirm', 'Confirm on and send Off', () => {
+          dialog.close();
+          if (live && ir.connected) run(command, key, true);
+        }, 'primary')));
+      return;
+    }
+    input = observe(input, room.activeSource, 'on');
+  }
+  let result = key ? press(input, key) : dispatch(input, command);
+  const label = (live ? 'Live IR · ' : '') + (key ? key + ' · ' : '') + COMMANDS[command];
+  if (live && result.ok) {
+    busy(true);
+    try {
+      if (result.trace.length) await ir.run(result.trace);
+      if (!live || !ir.connected) throw Error('Transmission interrupted.');
+      // Restore the simulator's CEC preference after a successful IR plan.
+      result.room = configure(result.room, {cec: room.cec});
+    } catch (error) {
+      setLive(false);
+      result = {ok: false, trace: [], reason: error.message + ' Live IR stopped. Check device states before retrying.'};
+    } finally {
+      busy(false);
+    }
+  }
   const trace = result.trace.map(step => ({ ...step, target: name(step.device) }));
   events.unshift({ label, ok: result.ok, reason: result.reason, trace });
   if (events.length > 25) events.pop();
@@ -242,30 +276,166 @@ function editDevice(d) {
     const next = configureDevice(room, d.id, {name: title.value, protocols});
     return power.value === 'keep' ? next : observe(next, d.id, power.value);
   }, 'Device updated'), 'primary');
-  open('Device settings', field('Name', title), ...choices, field('Simulate power feedback', power),
+  open('Device settings', field('Name', title), ...choices, field(live ? 'Update observed power' : 'Simulate power feedback', power),
     el('p', 'Infrared can only estimate power. Confirm the state here before using Source power.', 'help'),
     actions(apply));
 }
 
 function settings() {
   const audio = select({bar: name('bar'), tv: name('tv')}, room.audioTarget);
-  const cec = checkbox('Enable HDMI-CEC', room.cec);
+  const cec = checkbox('Enable HDMI-CEC in simulation', room.cec);
   const apply = button('Save settings', () => save(() => configure(room,
     {cec: cec.firstChild.checked, audioTarget: audio.value}), 'Settings saved'), 'primary');
   open('Room settings', field('Audio output', audio),
     el('p', 'The next source or volume command will switch the audio output.', 'help'),
-    cec, el('p', 'Use infrared when HDMI-CEC is disabled or unavailable on a device.', 'help'),
-    el('p', 'This simulation runs in your browser. The room and mappings stay on this device. Activity clears on reload.', 'help'),
+    cec, el('p', 'Live IR always uses learned infrared codes. Room settings and virtual buttons stay in this browser. Activity clears on reload.', 'help'),
     actions(button('Reset room', reset, 'danger'), apply));
 }
 
 function reset() {
-  open('Reset room?', el('p', 'Clear local device changes, button mappings and activity and restore the default room.', 'help'),
+  open('Reset room?', el('p', 'Stop live IR and restore the default room, button mappings and activity. Codes on the board are unchanged.', 'help'),
     actions(button('Cancel', settings), button('Restore defaults', () => {
+      setLive(false);
       events.length = 0;
       save(createRoom, 'Room reset', true);
     }, 'primary')));
 }
+
+function busy(value) {
+  pending = value;
+  // Leave the sticky Stop button usable between frames of a live sequence.
+  $('main').inert = $('header').inert = detail.inert = value;
+  $('#close').disabled = value;
+}
+
+function setLive(value) {
+  if (live && !value && pending) ir.stop();
+  live = value;
+  $('#ir-banner').hidden = !value;
+  $('#remote-mode').textContent = value ? 'LIVE' : 'SIM';
+  $('.local').textContent = value ? 'Live IR' : ir.connected ? 'USB · Simulation' : 'Local simulation';
+}
+
+function irButton(id, label, action, style) {
+  const node = button(label, action, style);
+  node.id = 'ir-' + id;
+  return node;
+}
+
+async function perform(message, operation) {
+  if (pending || ir.busy) return;
+  busy(true);
+  const status = $('#ir-status');
+  status.className = '';
+  status.textContent = message;
+  status.scrollIntoView({block: 'nearest'});
+  try {
+    infrared(await operation());
+  } catch (error) {
+    infrared(error.message, true);
+  } finally {
+    busy(false);
+  }
+}
+
+function infrared(message = '', failed = false) {
+  setLive(false);
+  const status = el('p', message, failed ? 'blocked' : '');
+  status.id = 'ir-status';
+  status.setAttribute('role', 'status');
+  const help = text => el('p', text, 'help');
+  if (!ir.connected) {
+    const connect = irButton('connect', 'Connect via USB', () => perform('Connecting…', async () => {
+      await ir.connect();
+      return 'Connected. Simulation stays on until you enable live IR.';
+    }), 'primary');
+    connect.disabled = !ir.supported;
+    open('Infrared', status,
+      help('Plug in a Conch ESP32-S3 to learn and send real remote signals. Codes stay on the board, separate from virtual button mappings.'),
+      ir.supported ? help('Choose the Conch serial port. Connecting sends no infrared commands.') :
+        help('Web Serial is unavailable here. Open The Island on localhost in a desktop browser with Web Serial. Simulation still works.'),
+      actions(connect));
+    return;
+  }
+
+  const slot = IR_SLOTS.find(s => s.key === irSlot);
+  const target = name(slot.device) + ' · ' + slot.label;
+  const learned = ir.slots.has(irSlot);
+  const state = el('span', 'USB connected · ' + ir.slots.size + ' of ' + IR_SLOTS.length + ' learned');
+  state.id = 'ir-state';
+  const disconnect = irButton('disconnect', 'Disconnect', () => perform('Disconnecting…', async () => {
+    await ir.disconnect();
+    return 'USB disconnected.';
+  }), 'danger');
+  const device = select(Object.fromEntries(room.devices.map(d => [d.id, d.name])), slot.device);
+  device.id = 'ir-device';
+  device.onchange = () => {
+    irSlot = IR_SLOTS.find(s => s.device === device.value).key;
+    infrared();
+    $('#ir-device').focus();
+  };
+  const choices = IR_SLOTS.filter(s => s.device === slot.device);
+  const action = select(Object.fromEntries(choices.map(s =>
+    [s.key, s.label + (ir.slots.has(s.key) ? ' · Learned' : '')])), irSlot);
+  action.id = 'ir-slot';
+  action.onchange = () => {
+    irSlot = action.value;
+    infrared();
+    $('#ir-slot').focus();
+  };
+  const hz = select({36000: '36 kHz', 38000: '38 kHz', 40000: '40 kHz', 56000: '56 kHz'}, carrier);
+  hz.id = 'ir-carrier';
+  hz.onchange = () => { carrier = Number(hz.value); };
+  const fields = el('div', '', 'ir-fields');
+  fields.append(field('Device', device), field('Carrier', hz));
+  const capture = irButton('learn', learned ? 'Replace' : 'Learn code', () => {
+    status.textContent = '';
+    open(learned ? 'Replace signal?' : 'Learn signal', el('strong', target + ' · ' + carrier / 1000 + ' kHz'),
+      help('Point the original remote at the receiver. Start learning, then press the matching button once within 8 seconds.'),
+      help('Learn separate On and Off signals. Never assign one power toggle to both.'),
+      status, actions(button('Cancel', () => infrared()), irButton('confirm', learned ? 'Replace code' : 'Start learning',
+        () => perform('Listening for 8 seconds… Press the remote button now.', async () => {
+          const result = await ir.learn(irSlot, carrier);
+          return 'Saved ' + target + ' · ' + result.count + ' pulses at ' + result.hz / 1000 + ' kHz.';
+        }), 'primary')));
+  }, 'primary');
+  const test = irButton('send', 'Test send', () => perform('Sending…', async () => {
+    await ir.send(irSlot);
+    return 'Sent ' + target + ' once. Check the device. This test leaves room state unchanged.';
+  }));
+  const forget = irButton('forget', 'Forget', () => {
+    status.textContent = '';
+    open('Forget signal?', el('strong', target), help('Delete this code from the board?'), status,
+      actions(button('Cancel', () => infrared()), irButton('confirm', 'Forget code', () =>
+        perform('Deleting…', async () => {
+          await ir.forget(irSlot);
+          return 'Removed ' + target + '.';
+        }), 'danger')));
+  }, 'danger');
+  test.disabled = forget.disabled = !learned;
+  const controls = actions(capture, test, forget);
+  controls.classList.add('ir-controls');
+  const enable = irButton('live', 'Enable live IR', () => {
+    if (pending || !ir.connected) return;
+    setLive(true);
+    dialog.close();
+  }, 'primary');
+  enable.disabled = !ir.slots.size;
+  open('Infrared', status, actions(state, disconnect), fields, field('Signal', action), controls,
+    help('Test send transmits once. Live IR sends real signals from the remote and shortcuts. It starts from the simulated room. Check device power and inputs first. Use separate On and Off codes, never a shared toggle.'),
+    enable);
+}
+
+$('#ir-open').onclick = () => infrared(live ? 'Live IR stopped.' : '');
+$('#ir-stop').onclick = () => setLive(false);
+ir.onDisconnect = () => {
+  setLive(false);
+  const message = 'USB connection lost. Simulation is active.';
+  if (dialog.open && $('#ir-status') && !pending) infrared(message, true);
+  else toast(message);
+};
+dialog.oncancel = event => { if (pending) event.preventDefault(); };
+window.addEventListener('pagehide', () => setLive(false));
 
 $('#export').onclick = () => {
   const link = el('a');
@@ -284,7 +454,8 @@ for (const control of document.querySelectorAll('[data-cmd]')) {
   control.onclick = () => run(control.dataset.cmd);
 }
 document.addEventListener('keydown', event => {
-  if (dialog.open || event.metaKey || event.altKey || event.ctrlKey) return;
+  if (event.repeat && (live || $('#ir-status')) && ['Enter', ' '].includes(event.key)) event.preventDefault();
+  if (dialog.open || pending || (live && event.repeat) || event.metaKey || event.altKey || event.ctrlKey) return;
   const key = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
     '+': 'volumeUp', '-': 'volumeDown'}[event.key];
   if (!key) return;

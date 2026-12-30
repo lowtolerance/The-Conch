@@ -112,3 +112,69 @@ test('single-file Island boots with networking disabled', async t => {
   assert.equal(await page.innerText('#source'), 'Standby');
   assert.deepEqual(attempts, []);
 });
+
+test('Island uses USB only on request and live IR preflights every route', async t => {
+  const page = await start(t);
+  const server = islandServer().listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  // Provide the browser's serial port boundary only. The actual controller,
+  // UI, planner and byte framing execute in the browser.
+  await page.addInitScript(() => {
+    const saved = new Set();
+    window.writes = [];
+    window.sends = [];
+    let reader;
+    const port = Object.assign(new EventTarget(), {
+      async open() {}, async close() {},
+      readable: new ReadableStream({start(c) { reader = c; }}),
+      writable: new WritableStream({write(bytes) {
+        const packet = new TextDecoder().decode(bytes).trim();
+        const [tag, id, op, key, hz] = packet.split(' ');
+        window.writes.push(op);
+        let answer = 'OK';
+        if (op === 'HELLO') answer += ' CONCH_IR_1';
+        if (op === 'LIST' && saved.size) answer += ' ' + [...saved].join(' ');
+        if (op === 'LEARN') { saved.add(key); answer += ' 67 ' + hz; }
+        if (op === 'SEND') window.sends.push(key);
+        if (op === 'FORGET') saved.delete(key);
+        reader.enqueue(new TextEncoder().encode([tag, id, answer].join(' ') + '\r\n'));
+      }}),
+    });
+    Object.defineProperty(navigator, 'serial', {value: {requestPort: async () => port}});
+  });
+  await page.setViewportSize({width: 390, height: 850});
+  await page.goto('http://127.0.0.1:' + server.address().port + '/');
+  await page.click('[data-cmd=xbox]');
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
+  await page.click('#ir-open');
+  await page.click('#ir-connect');
+  await page.selectOption('#ir-device', 'bar');
+  await page.selectOption('#ir-slot', 'bar.volumeUp');
+  await page.selectOption('#ir-carrier', '40000');
+  await page.click('#ir-learn');
+  await page.click('#ir-confirm');
+  await page.locator('#ir-status').filter({hasText: '67 pulses at 40 kHz'}).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.sends), []);
+  await page.click('#ir-send');
+  await page.locator('#ir-status').filter({hasText: 'Sent'}).waitFor();
+  assert.equal(await page.innerText('output'), 'VOL 20');
+  await page.click('#ir-live');
+  await page.click('[data-cmd=volumeUp]');
+  await page.locator('output').filter({hasText: '21'}).waitFor();
+  await page.click('[data-cmd=power]');
+  await page.waitForSelector('#ir-confirm');
+  await page.click('#close');
+  await page.click('[data-cmd=movie]');
+  await page.locator('#latest').filter({hasText: 'Nothing sent'}).waitFor();
+  assert.match(await page.innerText('#source'), /Xbox/);
+  assert.equal(await page.isVisible('#ir-banner'), false);
+  assert.deepEqual(await page.evaluate(() => window.sends), ['bar.volumeUp', 'bar.volumeUp']);
+  await page.click('#ir-open');
+  await page.click('#ir-forget');
+  await page.click('#ir-confirm');
+  await page.locator('#ir-state').filter({hasText: '0 of 36'}).waitFor();
+  assert.ok(await page.isDisabled('#ir-send'));
+  await page.click('#ir-disconnect');
+  await page.waitForSelector('#ir-connect');
+});

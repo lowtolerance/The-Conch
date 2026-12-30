@@ -30,14 +30,16 @@ export function dispatch(room, command) {
   const audio = device(next, next.audioTarget);
   const active = next.activeSource && device(next, next.activeSource);
 
-  function send(target, action, why, label = COMMANDS[action]) {
+  function send(target, action, why, label = COMMANDS[action], signal = action) {
     const protocol = protocolFor(next, target, action);
     if (!protocol) throw new NoRoute(`No route for ${label} on ${target.name}.`);
     if (protocol === 'ir') {
       why += next.cec ? ' This device has no CEC route.' : ' HDMI-CEC is disabled.';
     }
     const { confidence } = PROTOCOLS[protocol];
-    trace.push({ device: target.id, command: label, protocol, why, confidence });
+    // Protocol adapters consume stable identifiers, never translated display names.
+    trace.push({ device: target.id, command: label, protocol, why, confidence,
+      signal: target.id + '.' + signal });
     return confidence;
   }
 
@@ -52,7 +54,8 @@ export function dispatch(room, command) {
     const bar = device(next, 'bar');
     if (audio === bar) power(bar, 'on', 'The soundbar is the selected audio output.');
     if (next.output !== audio.id) {
-      send(tv, 'selectAudio', 'Follow the selected audio output.', 'Audio to ' + audio.name);
+      send(tv, 'selectAudio', 'Follow the selected audio output.', 'Audio to ' + audio.name,
+        audio.id === 'bar' ? 'audioBar' : 'audioTv');
       next.output = audio.id;
     }
     if (audio !== bar) power(bar, 'off', 'The TV is handling audio.');
@@ -63,7 +66,8 @@ export function dispatch(room, command) {
     power(source, 'on', 'Start the selected source.');
     power(tv, 'on', 'The selected source needs a display.');
     if (next.input !== source.input) {
-      send(tv, 'selectInput', `${source.name} is connected to ${source.input}.`, 'Select ' + source.input);
+      send(tv, 'selectInput', `${source.name} is connected to ${source.input}.`, 'Select ' + source.input,
+        id === 'xbox' ? 'hdmi1' : 'hdmi2');
       next.input = source.input;
     }
     routeAudio();

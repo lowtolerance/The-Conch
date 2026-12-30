@@ -17,11 +17,10 @@ void app_main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     puts("The Conch / IR ready. Enter MENU for local controls.");
     for (;;) {
-        uint8_t data[80];
-        int n = uart_read_bytes(UART_NUM_0, data, sizeof data, portMAX_DELAY);
-        for (int i = 0; i < n; ++i) {
-            const char *reply = ir_console_feed(data[i]);
-            if (reply) puts(reply);
-        }
+        // Do not wait to fill a chunk. A terminal may send only "N" and Enter.
+        uint8_t byte;
+        if (uart_read_bytes(UART_NUM_0, &byte, 1, portMAX_DELAY) != 1) continue;
+        const char *reply = ir_console_feed(byte);
+        if (reply) puts(reply);
     }
 }
