@@ -1,0 +1,17 @@
+menu "The Conch infrared"
+    config CONCH_IR_RX_GPIO
+        int "Active-low demodulating receiver GPIO"
+        range 1 18
+        default 4
+        help
+            Use a free 3.3 V input. GPIO 3 is a strapping pin and excluded.
+            The demodulator must be tuned to the remote's carrier.
+
+    config CONCH_IR_TX_GPIO
+        int "Active-high infrared LED driver GPIO"
+        range 1 18
+        default 5
+        help
+            Use a separate output to a current-limited external IR LED
+            driver. Do not use GPIO 3, the receiver pin or a shared line.
+endmenu
